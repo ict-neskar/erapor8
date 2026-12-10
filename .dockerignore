@@ -1,0 +1,93 @@
+# .dockerignore — erapor8
+# Tujuan: image hanya berisi kode aplikasi; tidak ada rahasia, data lokal, atau dependensi mesin pengembang.
+# PENTING: public/build TIDAK diabaikan — Dockerfile tidak menjalankan build frontend,
+# image memakai public/build yang ter-commit di repo.
+
+# --- Git & metadata repo ---
+.git
+.gitattributes
+.github
+.gitlab-ci.yml
+
+# --- Rahasia & kredensial (jangan pernah masuk image) ---
+.env
+.env.*
+!.env.example
+auth.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+storage/oauth-*.key
+.npmrc
+.yarnrc
+.yarnrc.yml
+.pgpass
+
+# --- Dependensi (dipasang ulang di dalam image) ---
+vendor
+node_modules
+.pnpm-store
+
+# --- Data runtime Laravel: isi dibuang, folder tetap ada ---
+storage/logs/*
+!storage/logs/.gitignore
+storage/framework/cache/*
+!storage/framework/cache/.gitignore
+storage/framework/sessions/*
+!storage/framework/sessions/.gitignore
+storage/framework/views/*
+!storage/framework/views/.gitignore
+storage/framework/testing
+storage/app/*
+!storage/app/.gitignore
+!storage/app/public
+storage/app/public/*
+!storage/app/public/.gitignore
+storage/debugbar
+bootstrap/cache/*.php
+public/storage
+public/hot
+
+# --- Backup, dump, arsip, unggahan lokal ---
+*.sql
+*.sql.gz
+*.dump
+*.backup
+*.bak
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.log
+
+# --- Tes & alat pengembang (image dibangun --no-dev) ---
+tests
+phpunit.xml
+.phpunit.result.cache
+.phpunit.cache
+coverage
+.php-cs-fixer.cache
+.phpstan.cache
+
+# --- Editor, OS, agen ---
+.idea
+.vscode
+.fleet
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+.claude
+CLAUDE.md
+
+# --- File Docker/compose sendiri (tidak perlu di dalam image) ---
+Dockerfile*
+docker-compose*.yml
+compose*.yml
+.dockerignore
