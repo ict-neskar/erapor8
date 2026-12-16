@@ -207,8 +207,9 @@ const confirmClose = () => {
                 <tr>
                   <td>Status Penilaian</td>
                   <td>
-                    <VSwitch v-model="status_penilaian" :label="`${status_penilaian ? 'Aktif' : 'Non Aktif'}`"
-                      @update:model-value="changeStatus" />
+                    <VSwitch v-if="app.bisa_ubah_status" v-model="status_penilaian"
+                      :label="`${status_penilaian ? 'Aktif' : 'Non Aktif'}`" @update:model-value="changeStatus" />
+                    <span v-else>{{ status_penilaian ? 'Aktif' : 'Non Aktif' }}</span>
                   </td>
                 </tr>
                 <tr>

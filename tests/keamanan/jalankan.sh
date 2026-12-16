@@ -73,14 +73,15 @@ jalan(){ # nama, berkas, [argumen]
   local h="$KERJA/h_$n.txt"
   "$PYTHON" "$D/$f" "$FX" "$@" >"$h" 2>&1 || true
   local l g; l=$(grep -c '^LULUS' "$h" || true); g=$(grep -c '^GAGAL' "$h" || true)
-  printf '== %-10s lulus=%s gagal=%s\n' "$n" "$l" "$g"
+  printf '== %-16s lulus=%s gagal=%s\n' "$n" "$l" "$g"
   if ! grep -q '^TOTAL GAGAL: 0' "$h"; then GAGAL=1; grep '^GAGAL' "$h" || tail -15 "$h"; fi
 }
 
 PYTHONPATH="$D" "$PYTHON" "$D/cek_server.py" "$FX" || exit 1
 
 AREA="backup foto_cover pd rombel ttd setting prakerin dashboard"
-PILIH="${*:-periode akses akun $AREA tu cetak}"
+NILAI="status_penilaian"
+PILIH="${*:-periode akses akun $AREA $NILAI tu cetak}"
 for n in $PILIH; do
   case "$n" in
     periode) jalan periode uji_periode.py ;;
@@ -103,7 +104,10 @@ for n in $PILIH; do
       s3 "5 sehat, foto+logo ada" $(u 9913)
       s3 "6 akses ditolak (403)" $(u 9914)
       s3 "7 isi bukan gambar" $(u 9915) ;;
-    *) case " $AREA " in *" $n "*) jalan "$n" uji_area.py "$n" ;; *) echo "Rangkaian tidak dikenal: $n"; GAGAL=1 ;; esac ;;
+    *) case " $AREA $NILAI " in
+         *" $n "*) f=uji_area.py; case " $NILAI " in *" $n "*) f=uji_nilai.py ;; esac; jalan "$n" "$f" "$n" ;;
+         *) echo "Rangkaian tidak dikenal: $n"; GAGAL=1 ;;
+       esac ;;
   esac
 done
 [ "$GAGAL" = 0 ] && echo "SEMUA LULUS" || { echo "ADA YANG GAGAL"; exit 1; }

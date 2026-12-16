@@ -40,9 +40,14 @@ class DashboardController extends Controller
          $rombel->kunci_nilai = (request()->status) ? 0 : 1;
          $insert = $rombel->save();
       } else {
+         // Buka/tutup penilaian satu sekolah: hanya Admin periode aktif, untuk sekolahnya sendiri.
+         $sekolah_id = request()->user()->sekolah_id;
+         if(!$this->punyaRolePeriodeAktif('admin') || (request()->sekolah_id && request()->sekolah_id !== $sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh mengubah status penilaian sekolah.');
+         }
          $insert = StatusPenilaian::updateOrCreate(
             [
-               'sekolah_id' => request()->sekolah_id,
+               'sekolah_id' => $sekolah_id,
                'semester_id' => request()->semester_id,
             ],
             ['status' => (request()->status) ? 1 : 0]
@@ -65,6 +70,13 @@ class DashboardController extends Controller
      }
      return response()->json($data);
    }
+    private function tolak(string $pesan){
+        return response()->json([
+            'color' => 'error',
+            'title' => 'Gagal!',
+            'text' => $pesan,
+        ], 403);
+    }
     private function dashboard_admin(){
         $sekolah = Sekolah::with(['kepala_sekolah' => function($query){
             $query->where('semester_id', request()->semester_id);
@@ -172,7 +184,8 @@ class DashboardController extends Controller
                 'app_name' => config('app.name'),
                 'app_version' => get_setting('app_version'),
                 'db_version' => get_setting('db_version'),
-                'status_penilaian' => ($status_penilaian->status) ? TRUE: FALSE
+                'status_penilaian' => ($status_penilaian->status) ? TRUE: FALSE,
+                'bisa_ubah_status' => $this->punyaRolePeriodeAktif('admin'),
             ],
             'text_wa' => urlencode('Mohon bantuan terkait e-Rapor SMK'."\n".'NPSN:'.$sekolah->npsn),
             'helpdesk' => [
