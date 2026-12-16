@@ -11,7 +11,7 @@ import ukk from './ukk'
 import wakakur from './wakakur'
 import walas from './walas'
 
-// Judul bagian ber-subject 'Administrator' hanya tampil untuk Admin; menu guru tetap seperti biasa.
+// Judul bagian hanya tampil bagi pemilik subject-nya; menu guru tetap seperti biasa.
 const bagian = (heading, subject = 'Administrator') => ({ heading, action: 'read', subject })
 
 export default [
@@ -25,7 +25,7 @@ export default [
   ...walas,
   ...pkl,
   ...wakakur,
-  bagian('Rapor'),
+  bagian('Rapor', 'Cetak_Rapor_Kelas'),
   ...raporAdmin,
   bagian('Sistem'),
   ...settings,

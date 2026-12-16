@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Transkrip Nilai (menu Admin): pilih Tahun Pelajaran → Rombel → siswa (aktif maupun alumni), cetak PDF per siswa
+ * Transkrip Nilai (menu Admin & Waka Kurikulum): pilih Tahun Pelajaran → Rombel → siswa (aktif maupun alumni), cetak PDF per siswa
  * (dirakit ZIP di browser untuk satu kelas) & unduh Excel per siswa / per kelas. Data: App\Services\TranskripNilai.
- * Endpoint API (auth:sanctum) hanya untuk Administrator periode aktif, kecuali walas() (Wali Kelas: siswa rombelnya
+ * Endpoint API (auth:sanctum) hanya untuk Administrator / Waka Kurikulum periode aktif, kecuali walas() (Wali Kelas: siswa rombelnya
  * sendiri, PDF saja); PDF/Excel mengikuti pola rute /cetak & /downloads.
  */
 class TranskripController extends Controller
@@ -26,7 +26,7 @@ class TranskripController extends Controller
     /** Daftar tahun pelajaran yang punya rombel + setelan transkrip. */
     public function index()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         $sekolahId = request()->user()->sekolah_id;
@@ -44,7 +44,7 @@ class TranskripController extends Controller
     /** GET /api/transkrip/nilai?peserta_didik_id= — isi tabel Edit Nilai (nilai rapor + isian Admin per kolom). */
     public function nilai()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         $sekolahId = request()->user()->sekolah_id;
@@ -63,7 +63,7 @@ class TranskripController extends Controller
     /** POST /api/transkrip/nilai — simpan isian Admin satu siswa (kosong / sama dengan rapor = pakai nilai rapor). */
     public function simpan_nilai()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         $data = request()->validate([
@@ -98,7 +98,7 @@ class TranskripController extends Controller
     /** POST /api/transkrip/impor — unggah template Excel satu rombel. */
     public function impor()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         request()->validate([
@@ -150,7 +150,7 @@ class TranskripController extends Controller
 
     public function rombel()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         return response()->json(RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
@@ -162,7 +162,7 @@ class TranskripController extends Controller
 
     public function siswa()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         $rombel = RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
@@ -202,7 +202,7 @@ class TranskripController extends Controller
 
     public function simpan_setelan()
     {
-        if ($tolak = $this->bukanAdmin()) {
+        if ($tolak = $this->bukanPengelola()) {
             return $tolak;
         }
         $data = request()->validate([
@@ -270,16 +270,15 @@ class TranskripController extends Controller
             ->pluck('peserta_didik_id')->all();
     }
 
-    private function bukanAdmin()
+    private function bukanPengelola()
     {
-        $semester = Semester::where('periode_aktif', 1)->first();
-        if ($semester && request()->user()?->hasRole('admin', $semester->nama)) {
+        if ($this->punyaRolePeriodeAktif(['admin', 'waka'])) {
             return null;
         }
         return response()->json([
             'color' => 'error',
             'title' => 'Gagal!',
-            'text' => 'Menu Transkrip Nilai hanya untuk Administrator.',
+            'text' => 'Menu Transkrip Nilai hanya untuk Administrator dan Waka Kurikulum.',
         ], 403);
     }
 }

@@ -358,7 +358,8 @@ const unggahImpor = async () => {
                 </VCol>
                 <VCol cols="12" class="d-flex align-center gap-4 flex-wrap">
                   <VBtn :loading="loading.setelan" :disabled="loading.setelan" @click="simpanSetelan">Simpan Pengaturan</VBtn>
-                  <span class="text-body-2">Logo Dinas &amp; Gambar Kop diatur di <RouterLink :to="{ name: 'pengaturan-umum' }">Pengaturan Umum</RouterLink>.</span>
+                  <span v-if="$can('read', 'Administrator')" class="text-body-2">Logo Dinas &amp; Gambar Kop diatur di <RouterLink :to="{ name: 'pengaturan-umum' }">Pengaturan Umum</RouterLink>.</span>
+                  <span v-else class="text-body-2">Logo Dinas &amp; Gambar Kop diatur Administrator di Pengaturan Umum.</span>
                 </VCol>
               </VRow>
             </VExpansionPanelText>
