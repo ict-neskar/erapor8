@@ -1143,8 +1143,7 @@ class SettingController extends Controller
      */
     private function bukanAdminBackup()
     {
-        $semester = Semester::find(request()->semester_id) ?? Semester::where('periode_aktif', 1)->first();
-        if(!$semester || !request()->user()?->hasRole('admin', $semester->nama)){
+        if(!$this->punyaRolePeriodeAktif('admin')){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengelola backup database.'], 403);
         }
         return null;
