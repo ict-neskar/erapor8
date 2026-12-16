@@ -26,4 +26,30 @@ if area=='status_penilaian':
         cek(f'{u} dashboard: bisa_ubah_status={want}',st==200 and d['app'].get('bisa_ubah_status') is want,(st,d.get('app')))
     sql("delete from status_penilaian")
 
+if area=='kunci_rombel':
+    R=A['rombel']; RB=Bs['rombel']; RP='66666666-6666-6666-6666-666666666666'
+    sql(f"delete from rombongan_belajar where rombongan_belajar_id='{RP}'")
+    sql(f"insert into rombongan_belajar(rombongan_belajar_id,sekolah_id,semester_id,kurikulum_id,nama,guru_id,tingkat,jenis_rombel,rombel_id_dapodik,last_sync) values ('{RP}','{A['sek']}','{AKTIF}',900,'Pilihan uji','{A['guru']}',12,16,'{RP}',now())")
+    def nilai(r): return sql(f"select kunci_nilai from rombongan_belajar where rombongan_belajar_id='{r}'")
+    def setel(r,v): sql(f"update rombongan_belajar set kunci_nilai={v} where rombongan_belajar_id='{r}'")
+    def kunci(t,r,aktif=False): return req('POST','/api/dashboard/status-penilaian',t,{'status':aktif,'rombongan_belajar_id':r})[0]
+    for u in ['bekas','admin','waka','guru','tu','siswa','adminB']:
+        setel(R,0); st=kunci(tok[u],R); cek(f'{u} kunci nilai rombel 403, tidak berubah',st==403 and nilai(R)=='0',(st,nilai(R)))
+    setel(RB,0); st=kunci(tok['wali'],RB); cek('wali kunci rombel sekolah lain 403',st==403 and nilai(RB)=='0',(st,nilai(RB)))
+    # tercatat sebagai wali di sekolah lain pun tetap ditolak
+    sql(f"update rombongan_belajar set guru_id='{A['guru']}' where rombongan_belajar_id='{RB}'")
+    st=kunci(tok['wali'],RB); cek('wali tercatat di rombel sekolah lain 403',st==403 and nilai(RB)=='0',(st,nilai(RB)))
+    sql(f"update rombongan_belajar set guru_id='{Bs['guru']}' where rombongan_belajar_id='{RB}'")
+    # tercatat sebagai wali tetapi tanpa role wali/pilihan di periode aktif
+    gg=sql("select guru_id from users where email='guru@uji.test'")
+    sql(f"update rombongan_belajar set guru_id='{gg}' where rombongan_belajar_id='{R}'")
+    setel(R,0); st=kunci(tok['guru'],R); cek('guru tanpa role wali 403 walau tercatat wali',st==403 and nilai(R)=='0',(st,nilai(R)))
+    st=kunci(tok['wali'],R); cek('wali yang bukan wali rombel itu 403',st==403 and nilai(R)=='0',(st,nilai(R)))
+    sql(f"update rombongan_belajar set guru_id='{A['guru']}' where rombongan_belajar_id='{R}'")
+    st=kunci(tok['wali'],'77777777-7777-7777-7777-777777777777'); cek('rombel tidak ada 403',st==403,st)
+    for r,n in [(R,'rombel'),(RP,'rombel pilihan')]:
+        setel(r,0); st=kunci(tok['wali'],r); cek(f'wali kunci {n} sendiri 200',st==200 and nilai(r)=='1',(st,nilai(r)))
+        st=kunci(tok['wali'],r,True); cek(f'wali buka {n} sendiri 200',st==200 and nilai(r)=='0',(st,nilai(r)))
+    sql(f"delete from rombongan_belajar where rombongan_belajar_id='{RP}'")
+
 total()

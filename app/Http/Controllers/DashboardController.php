@@ -36,7 +36,11 @@ class DashboardController extends Controller
     public function status_penilaian(){
       $insert = 0;
       if(request()->has('rombongan_belajar_id')){
+         // Kunci nilai satu rombel: hanya wali rombel itu.
          $rombel = RombonganBelajar::find(request()->rombongan_belajar_id);
+         if(!$rombel || $rombel->sekolah_id !== request()->user()->sekolah_id || !$this->waliRombel($rombel)){
+            return $this->tolak('Hanya wali kelas rombongan belajar ini yang boleh mengubah status penilaiannya.');
+         }
          $rombel->kunci_nilai = (request()->status) ? 0 : 1;
          $insert = $rombel->save();
       } else {
@@ -76,6 +80,11 @@ class DashboardController extends Controller
             'title' => 'Gagal!',
             'text' => $pesan,
         ], 403);
+    }
+    /** Akun tercatat sebagai wali rombel ini dan punya role wali/pilihan di periode aktif. */
+    private function waliRombel(?RombonganBelajar $rombel): bool{
+        $guru_id = request()->user()->guru_id;
+        return $rombel && $guru_id && $rombel->guru_id === $guru_id && $this->punyaRolePeriodeAktif(['wali', 'pilihan']);
     }
     private function dashboard_admin(){
         $sekolah = Sekolah::with(['kepala_sekolah' => function($query){
