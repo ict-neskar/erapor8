@@ -337,7 +337,8 @@ class AuthController extends Controller
                 ],
             ];
         }
-        // Cetak Rapor Kelas & Transkrip Nilai: Administrator dan Waka Kurikulum
+        // Cetak Rapor Kelas & Transkrip Nilai: Administrator dan Waka Kurikulum.
+        // Tata Usaha hanya Transkrip Nilai (lihat, PDF, Excel).
         $pengelolaRapor = [];
         if($user->hasRole(['admin', 'waka'], $semester->nama)){
             $pengelolaRapor = [
@@ -345,6 +346,13 @@ class AuthController extends Controller
                     'action' => 'read',
                     'subject' => 'Cetak_Rapor_Kelas'
                 ],
+                [
+                    'action' => 'read',
+                    'subject' => 'Transkrip_Nilai'
+                ],
+            ];
+        } elseif($user->hasRole('tu', $semester->nama)){
+            $pengelolaRapor = [
                 [
                     'action' => 'read',
                     'subject' => 'Transkrip_Nilai'

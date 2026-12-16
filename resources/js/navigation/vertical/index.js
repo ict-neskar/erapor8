@@ -25,7 +25,7 @@ export default [
   ...walas,
   ...pkl,
   ...wakakur,
-  bagian('Rapor', 'Cetak_Rapor_Kelas'),
+  bagian('Rapor', 'Transkrip_Nilai'),
   ...raporAdmin,
   bagian('Sistem'),
   ...settings,

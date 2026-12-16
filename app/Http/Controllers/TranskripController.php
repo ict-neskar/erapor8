@@ -14,9 +14,10 @@ use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Transkrip Nilai (menu Admin & Waka Kurikulum): pilih Tahun Pelajaran → Rombel → siswa (aktif maupun alumni), cetak PDF per siswa
+ * Transkrip Nilai (menu Admin, Waka Kurikulum & Tata Usaha): pilih Tahun Pelajaran → Rombel → siswa (aktif maupun alumni), cetak PDF per siswa
  * (dirakit ZIP di browser untuk satu kelas) & unduh Excel per siswa / per kelas. Data: App\Services\TranskripNilai.
- * Endpoint API (auth:sanctum) hanya untuk Administrator / Waka Kurikulum periode aktif, kecuali walas() (Wali Kelas: siswa rombelnya
+ * Endpoint API (auth:sanctum) hanya untuk role periode aktif: melihat daftar (index/rombel/siswa) untuk Administrator, Waka Kurikulum
+ * & Tata Usaha; edit nilai, impor & pengaturan hanya Administrator & Waka Kurikulum. Kecuali walas() (Wali Kelas: siswa rombelnya
  * sendiri, PDF saja); PDF/Excel mengikuti pola rute /cetak & /downloads.
  */
 class TranskripController extends Controller
@@ -26,7 +27,7 @@ class TranskripController extends Controller
     /** Daftar tahun pelajaran yang punya rombel + setelan transkrip. */
     public function index()
     {
-        if ($tolak = $this->bukanPengelola()) {
+        if ($tolak = $this->bukanPembaca()) {
             return $tolak;
         }
         $sekolahId = request()->user()->sekolah_id;
@@ -38,6 +39,8 @@ class TranskripController extends Controller
         return response()->json([
             'semester' => $semester,
             'setelan' => $this->transkrip->setelan($sekolahId),
+            // false = Tata Usaha (hanya lihat/cetak/unduh): tombol edit, impor & pengaturan disembunyikan
+            'boleh_kelola' => $this->punyaRolePeriodeAktif(['admin', 'waka']),
         ]);
     }
 
@@ -150,7 +153,7 @@ class TranskripController extends Controller
 
     public function rombel()
     {
-        if ($tolak = $this->bukanPengelola()) {
+        if ($tolak = $this->bukanPembaca()) {
             return $tolak;
         }
         return response()->json(RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
@@ -162,7 +165,7 @@ class TranskripController extends Controller
 
     public function siswa()
     {
-        if ($tolak = $this->bukanPengelola()) {
+        if ($tolak = $this->bukanPembaca()) {
             return $tolak;
         }
         $rombel = RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
@@ -270,6 +273,18 @@ class TranskripController extends Controller
             ->pluck('peserta_didik_id')->all();
     }
 
+    private function bukanPembaca()
+    {
+        if ($this->punyaRolePeriodeAktif(['admin', 'waka', 'tu'])) {
+            return null;
+        }
+        return response()->json([
+            'color' => 'error',
+            'title' => 'Gagal!',
+            'text' => 'Menu Transkrip Nilai hanya untuk Administrator, Waka Kurikulum dan Tata Usaha.',
+        ], 403);
+    }
+
     private function bukanPengelola()
     {
         if ($this->punyaRolePeriodeAktif(['admin', 'waka'])) {
@@ -278,7 +293,7 @@ class TranskripController extends Controller
         return response()->json([
             'color' => 'error',
             'title' => 'Gagal!',
-            'text' => 'Menu Transkrip Nilai hanya untuk Administrator dan Waka Kurikulum.',
+            'text' => 'Edit nilai, impor dan pengaturan transkrip hanya untuk Administrator dan Waka Kurikulum.',
         ], 403);
     }
 }

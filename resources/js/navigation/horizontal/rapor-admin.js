@@ -9,7 +9,7 @@ export default [
     subject: 'Cetak_Rapor_Kelas',
   },
   {
-    // Admin & Waka Kurikulum: transkrip Kelas X–XII (siswa aktif & alumni)
+    // Admin, Waka Kurikulum & Tata Usaha (lihat/unduh): transkrip Kelas X–XII (siswa aktif & alumni)
     title: 'Transkrip Nilai',
     icon: { icon: 'tabler-certificate' },
     action: 'read',
