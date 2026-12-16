@@ -407,6 +407,10 @@ class SettingController extends Controller
      * PD sengaja tidak memakai peran 'siswa': peran tercatat di periode saat akun dibuat, sehingga bisa kosong.
      */
     public function users(){
+        // Daftar ini memuat password bawaan: hanya Administrator, untuk sekolahnya sendiri.
+        if(!$this->adminSekolah(request()->sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh melihat daftar pengguna.');
+        }
         $periode = request()->periode_aktif;
         $team = Team::where('name', $periode)->first();
         $cari = trim((string) request()->q);
@@ -694,6 +698,9 @@ class SettingController extends Controller
     public function detil_user(){
         $team = Team::where('name', request()->periode_aktif)->first();
         $user = User::with(['roles'])->find(request()->user_id);
+        if(!$this->bolehKelolaAkun($user)){
+            return $this->tolak('Anda hanya boleh melihat akun Anda sendiri.');
+        }
         $user_roles = $user->rolesTeams;
         $roles = [];
         if($user->guru_id){
@@ -724,6 +731,9 @@ class SettingController extends Controller
             $update = $user->removeRole(request()->role, request()->periode_aktif);
         }
         if(request()->aksi == 'reset-password'){
+            if(!$this->bolehKelolaAkun($user)){
+                return $this->tolak('Anda hanya boleh mereset password akun Anda sendiri.');
+            }
             $text_success = 'Password pengguna berhasil direset';
             $text_failed = 'Password pengguna gagal direset.';
             if(!$user->default_password){
@@ -767,13 +777,24 @@ class SettingController extends Controller
     }
     /** Role hanya boleh diubah Administrator, dan hanya untuk sekolahnya sendiri. */
     private function tolakUbahRole($sekolah_id){
-        if($this->punyaRolePeriodeAktif('admin') && $sekolah_id && $sekolah_id === request()->user()->sekolah_id){
+        if($this->adminSekolah($sekolah_id)){
             return null;
         }
+        return $this->tolak('Hanya Administrator yang boleh mengubah hak akses pengguna.');
+    }
+    /** Administrator periode aktif di sekolah tersebut. */
+    private function adminSekolah($sekolah_id): bool{
+        return $sekolah_id && $sekolah_id === request()->user()->sekolah_id && $this->punyaRolePeriodeAktif('admin');
+    }
+    /** Akun sendiri, atau Administrator atas akun di sekolahnya. */
+    private function bolehKelolaAkun(?User $user): bool{
+        return $user && ($user->user_id === request()->user()->user_id || $this->adminSekolah($user->sekolah_id));
+    }
+    private function tolak(string $pesan){
         return response()->json([
             'color' => 'error',
             'title' => 'Gagal!',
-            'text' => 'Hanya Administrator yang boleh mengubah hak akses pengguna.',
+            'text' => $pesan,
         ], 403);
     }
     public function generate_pengguna(){
