@@ -465,8 +465,7 @@ class SettingController extends Controller
      * tombol "Simpan & Pratinjau PDF" di Pengaturan Umum (tombol Simpan utama juga menyimpannya lewat update()).
      */
     public function foto_cover(Request $request){
-        $semester = Semester::find($request->semester_id);
-        if(!$semester || !$request->user()->hasRole('admin', $semester->nama)){
+        if(!$this->adminSekolah($request->sekolah_id)){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengubah pengaturan ini.'], 403);
         }
         return response()->json([
