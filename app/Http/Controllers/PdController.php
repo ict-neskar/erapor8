@@ -248,9 +248,7 @@ class PdController extends Controller
 
     /** Admin periode aktif dari sekolahnya sendiri — syarat unggah foto ZIP & ubah setelan foto rapor. */
     private function bukanAdmin(){
-        $semester = Semester::find(request()->semester_id);
-        $user = request()->user();
-        if(!$semester || !$user->hasRole('admin', $semester->nama) || $user->sekolah_id !== request()->sekolah_id){
+        if(!$this->punyaRolePeriodeAktif('admin') || request()->user()->sekolah_id !== request()->sekolah_id){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
