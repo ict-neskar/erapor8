@@ -20,7 +20,9 @@ class DashboardController extends Controller
     public function index()
     {
         $user = auth()->user();
-        if($user->hasRole(['admin', 'tu'], request()->periode_aktif)){
+        // Tampilan Admin: role di periode aktif server (bukan nama periode kiriman browser), data sekolah akun.
+        if($this->punyaRolePeriodeAktif(['admin', 'tu'])){
+            request()->merge(['sekolah_id' => $user->sekolah_id]);
             $data = $this->dashboard_admin();
         } elseif($user->hasRole('guru', request()->periode_aktif)){
             $data = $this->dashboard_guru();

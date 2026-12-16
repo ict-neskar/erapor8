@@ -83,7 +83,11 @@ const confirmClose = () => {
 }
 </script>
 <template>
-  <VRow>
+  <!-- Data Admin hanya dikirim server untuk Admin/TU periode aktif -->
+  <VAlert v-if="!loadingBody && !sekolah" type="info" variant="tonal">
+    Ringkasan sekolah hanya tersedia untuk Administrator dan Tata Usaha periode aktif.
+  </VAlert>
+  <VRow v-else>
     <VCol cols="12">
       <VRow class="match-height">
         <VCol v-for="index in 6" :key="index" cols="6" sm="2" v-if="loadingBody">
