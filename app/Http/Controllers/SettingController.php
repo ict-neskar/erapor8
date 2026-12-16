@@ -526,7 +526,7 @@ class SettingController extends Controller
     public function unduh_pengguna(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengunduh daftar pengguna.'], 403);
         }
         @set_time_limit(300);
@@ -615,7 +615,8 @@ class SettingController extends Controller
     public function login_sebagai(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        // Hak Admin dilihat di periode aktif; semester_id kiriman hanya menentukan data yang dibuka.
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
@@ -648,7 +649,7 @@ class SettingController extends Controller
     public function password_ptk(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
