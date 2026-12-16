@@ -35,7 +35,6 @@ class Update extends Command
      */
     public function handle()
     {
-        $this->call('app:update-smt');
         $all_semester = Semester::whereHas('tahun_ajaran', function($query){
             $query->where('periode_aktif', 1);
         })->get();
@@ -99,11 +98,14 @@ class Update extends Command
             $role->permissions()->sync($permissions);
         }
         // --force: tanpa ini, APP_ENV=production bertanya "Are you sure?" (bawaan No) → Enter = migrasi terlewat diam-diam.
-        $this->call('migrate', ['--force' => true]);
+        //$this->call('migrate', ['--force' => true]);
+        $this->call('migrate');
         $this->call('cache:clear');
         $this->call('view:clear');
         $this->call('config:cache');
         $this->call('route:cache');
+        $this->info('Menambah Referensi Pekerjaan');
+        $this->call('db:seed', ['--class' => 'PekerjaanSeeder']);
         Setting::updateOrCreate(
             [
                 'key' => 'app_version',
@@ -147,6 +149,7 @@ class Update extends Command
                 'last_sync' => now(),
             ]
         );
+        $this->call('app:update-smt');
         $this->info('Berhasil memperbaharui aplikasi e-Rapor SMK ke versi '.$version);
         return self::SUCCESS;
     }
