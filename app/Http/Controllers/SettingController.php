@@ -140,6 +140,10 @@ class SettingController extends Controller
         return number_format($bytes / (1024 * 1024), 2);
     }
     public function update(Request $request){
+        // Termasuk mengganti periode aktif: hanya Administrator, untuk sekolahnya sendiri.
+        if(!$this->adminSekolah($request->sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh mengubah pengaturan.');
+        }
         $request->validate(
             [
                 'jabatan' => 'required',
@@ -385,10 +389,17 @@ class SettingController extends Controller
         return response()->json($data);
     }
     public function reset_setting(){
+        $sekolahId = request()->user()->sekolah_id;
+        if(!$this->adminSekolah(request()->sekolah_id ?: $sekolahId)){
+            return $this->tolak('Hanya Administrator yang boleh menghapus pengaturan.');
+        }
         // sekolah_id dikirim oleh setelan per sekolah (logo dinas, gambar kop) agar sekolah lain tidak ikut terhapus.
         // Setelan per tahun (TTD kepala sekolah) + semester_id: hanya tahun pelajaran itu yang dihapus.
         Setting::where('key', request()->data)
-            ->when(request()->sekolah_id, fn ($query) => $query->where('sekolah_id', request()->sekolah_id))
+            // Tanpa sekolah_id (mis. bg_login) hanya setelan global & sekolah sendiri, bukan sekolah lain.
+            ->when(request()->sekolah_id,
+                fn ($query) => $query->where('sekolah_id', $sekolahId),
+                fn ($query) => $query->where(fn ($q) => $q->whereNull('sekolah_id')->orWhere('sekolah_id', $sekolahId)))
             ->when(request()->semester_id && in_array(request()->data, setting_per_tahun(), true),
                 fn ($query) => $query->where('semester_id', 'like', substr(request()->semester_id, 0, 4) . '_'))
             ->delete();
