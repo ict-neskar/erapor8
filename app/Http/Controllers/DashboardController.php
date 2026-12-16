@@ -511,6 +511,12 @@ class DashboardController extends Controller
       return $data;
    }
     public function detil_penilaian(){
+        // Berisi data siswa: guru pengampu, wali rombelnya, Waka, atau Admin. Rombel diambil dari data mapel.
+        $mapel = Pembelajaran::find(request()->pembelajaran_id);
+        if(!$this->bolehPenilaian($mapel, ['waka', 'admin'])){
+            return $this->tolak('Anda tidak berhak melihat penilaian mata pelajaran ini.');
+        }
+        request()->merge(['rombongan_belajar_id' => $mapel->rombongan_belajar_id]);
         $pembelajaran = Pembelajaran::with([
             'induk' => function($query){
                 $query->whereNotNull('kelompok_id');

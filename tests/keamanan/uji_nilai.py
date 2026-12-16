@@ -92,4 +92,18 @@ if area=='generate_nilai':
     reset(); st,d=gen(tok['tu'],P); cek('tercatat pengampu tanpa role guru 403',st==403 and hasil()=='',(st,hasil()))
     bersih()
 
+if area=='detil_penilaian':
+    siapkan_mapel(); nilai(P,4,83)
+    def detil(t,pid,rombel=A['rombel']): return req('POST','/api/dashboard/detil-penilaian',t,{'pembelajaran_id':pid,'rombongan_belajar_id':rombel})
+    bocor=lambda d: isinstance(d,dict) and 'data_siswa' in d
+    for u in ['bekas','tu','siswa','adminB']:
+        st,d=detil(tok[u],P); cek(f'{u} detil penilaian 403',st==403 and not bocor(d),(st,str(d)[:80]))
+    for u in ['guru','wali','waka','admin']:
+        st,d=detil(tok[u],P); cek(f'{u} detil penilaian 200',st==200 and bocor(d) and d['data_siswa'][0]['nilai_akhir_kurmer']['nilai']==83,(st,str(d)[:150]))
+    st,d=detil(tok['guru'],P,Bs['rombel']); cek('kiriman rombel lain diabaikan (rombel dari data mapel)',st==200 and bocor(d) and (d['data_siswa'][0]['nilai_akhir_kurmer'] or {}).get('nilai')==83,(st,str(d)[:150]))
+    for u,pid,n in [('guru',L,'mapel yang tidak diampu'),('wali',L,'mapel rombel lain'),('guru',X,'mapel sekolah lain'),('waka',X,'mapel sekolah lain'),('admin',X,'mapel sekolah lain')]:
+        st,d=detil(tok[u],pid); cek(f'{u} detil {n} 403',st==403 and not bocor(d),(st,str(d)[:80]))
+    st,d=detil(tok['admin'],'77777777-7777-7777-7777-777777777777'); cek('mapel tidak ada 403',st==403,(st,str(d)[:80]))
+    bersih()
+
 total()
