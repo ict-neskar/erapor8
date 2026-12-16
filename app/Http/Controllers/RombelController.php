@@ -123,9 +123,8 @@ class RombelController extends Controller
      * Dapodik, sinkron berikutnya memunculkannya lagi.
      */
     public function hapus(){
-        $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        if(!$this->punyaRolePeriodeAktif('admin')){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
@@ -212,9 +211,8 @@ class RombelController extends Controller
             'text' => 'Permintaan tidak ditemukan!',
         ];
         if(request()->data == 'rombel'){
-            $semester = Semester::find(request()->semester_id);
             $user = request()->user();
-            if(!$semester || !$user->hasRole(['admin', 'waka', 'tu'], $semester->nama)){
+            if(!$this->punyaRolePeriodeAktif(['admin', 'waka', 'tu'])){
                 return response()->json([
                     'color' => 'error',
                     'title' => 'Gagal!',
