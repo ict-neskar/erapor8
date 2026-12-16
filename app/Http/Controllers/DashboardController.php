@@ -86,6 +86,16 @@ class DashboardController extends Controller
         $guru_id = request()->user()->guru_id;
         return $rombel && $guru_id && $rombel->guru_id === $guru_id && $this->punyaRolePeriodeAktif(['wali', 'pilihan']);
     }
+    /** Mapel di sekolah akun: role pengawas di periode aktif, guru pengampunya, atau wali rombelnya. */
+    private function bolehPenilaian(?Pembelajaran $mapel, array $pengawas): bool{
+        $user = request()->user();
+        if(!$mapel || $mapel->sekolah_id !== $user->sekolah_id){
+            return false;
+        }
+        $pengampu = $user->guru_id && in_array($user->guru_id, [$mapel->guru_id, $mapel->guru_pengajar_id], true)
+            && $this->punyaRolePeriodeAktif('guru');
+        return $pengampu || $this->punyaRolePeriodeAktif($pengawas) || $this->waliRombel($mapel->rombongan_belajar);
+    }
     private function dashboard_admin(){
         $sekolah = Sekolah::with(['kepala_sekolah' => function($query){
             $query->where('semester_id', request()->semester_id);
@@ -570,6 +580,12 @@ class DashboardController extends Controller
         ]);
     }
     public function generate_nilai(){
+      // Guru pengampu, wali rombelnya, atau Waka Kurikulum. Rombel diambil dari data mapel, bukan dari browser.
+      $mapel = Pembelajaran::find(request()->pembelajaran_id);
+      if(!$this->bolehPenilaian($mapel, ['waka'])){
+         return $this->tolak('Anda tidak berhak mengolah nilai mata pelajaran ini.');
+      }
+      request()->merge(['rombongan_belajar_id' => $mapel->rombongan_belajar_id]);
       $pembelajaran = Pembelajaran::with([
          'rombongan_belajar' => function($query){
             $query->with(['pd' => function($query){

@@ -20,7 +20,7 @@ bash tests/keamanan/jalankan.sh setting tu           # sebagian saja
 SIMPAN_HASIL=1 bash tests/keamanan/jalankan.sh       # folder hasil & log tidak dihapus
 ```
 
-Rangkaian: `periode akses akun backup foto_cover pd rombel ttd setting prakerin dashboard status_penilaian kunci_rombel tu cetak`.
+Rangkaian: `periode akses akun backup foto_cover pd rombel ttd setting prakerin dashboard status_penilaian kunci_rombel generate_nilai tu cetak`.
 
 ## Aman terhadap data asli
 

@@ -80,7 +80,7 @@ jalan(){ # nama, berkas, [argumen]
 PYTHONPATH="$D" "$PYTHON" "$D/cek_server.py" "$FX" || exit 1
 
 AREA="backup foto_cover pd rombel ttd setting prakerin dashboard"
-NILAI="status_penilaian kunci_rombel"
+NILAI="status_penilaian kunci_rombel generate_nilai"
 PILIH="${*:-periode akses akun $AREA $NILAI tu cetak}"
 for n in $PILIH; do
   case "$n" in

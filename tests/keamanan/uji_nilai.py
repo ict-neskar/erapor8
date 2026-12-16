@@ -52,4 +52,44 @@ if area=='kunci_rombel':
         st=kunci(tok['wali'],r,True); cek(f'wali buka {n} sendiri 200',st==200 and nilai(r)=='0',(st,nilai(r)))
     sql(f"delete from rombongan_belajar where rombongan_belajar_id='{RP}'")
 
+# Data mapel contoh: P diampu "guru" di rombel A (punya sub mapel), L diampu guru lain di rombel lain, X milik sekolah B
+P='88888888-8888-8888-8888-888888888881'; S='88888888-8888-8888-8888-888888888882'
+L='88888888-8888-8888-8888-888888888883'; X='88888888-8888-8888-8888-888888888884'
+R2='99999999-9999-9999-9999-999999999999'
+def guru_id(u): return sql(f"select guru_id from users where email='{u}@uji.test'")
+def bersih():
+    ids=f"('{P}','{S}','{L}','{X}')"
+    sql(f"delete from nilai_akhir where pembelajaran_id in {ids}; delete from pembelajaran where pembelajaran_id in {ids}; delete from rombongan_belajar where rombongan_belajar_id='{R2}'")
+def mapel(pid,sek,rombel,guru,induk=None):
+    i=f"'{induk}'" if induk else 'null'
+    sql(f"insert into pembelajaran(pembelajaran_id,sekolah_id,semester_id,rombongan_belajar_id,guru_id,mata_pelajaran_id,nama_mata_pelajaran,kelompok_id,no_urut,induk_pembelajaran_id,last_sync) values ('{pid}','{sek}','{AKTIF}','{rombel}','{guru}',100,'Mapel uji',1,1,{i},now())")
+def nilai(pid,komp,n):
+    ar=sql(f"select anggota_rombel_id from anggota_rombel where rombongan_belajar_id='{A['rombel']}' and peserta_didik_id='{A['pd']}'")
+    sql(f"insert into nilai_akhir(nilai_akhir_id,sekolah_id,pembelajaran_id,anggota_rombel_id,kompetensi_id,nilai,last_sync) values (gen_random_uuid(),'{A['sek']}','{pid}','{ar}',{komp},{n},now())")
+def siapkan_mapel():
+    bersih()
+    sql(f"insert into rombongan_belajar(rombongan_belajar_id,sekolah_id,semester_id,kurikulum_id,nama,guru_id,tingkat,jenis_rombel,rombel_id_dapodik,last_sync) values ('{R2}','{A['sek']}','{AKTIF}',900,'XI uji','{guru_id('korbanB')}',11,1,'{R2}',now())")
+    mapel(P,A['sek'],A['rombel'],guru_id('guru')); mapel(S,A['sek'],A['rombel'],guru_id('guru'),P)
+    mapel(L,A['sek'],R2,guru_id('korbanB')); mapel(X,Bs['sek'],Bs['rombel'],guru_id('guru'))
+
+if area=='generate_nilai':
+    siapkan_mapel()
+    def hasil(): return sql(f"select nilai from nilai_akhir where pembelajaran_id='{P}' and kompetensi_id=4")
+    def reset(): sql(f"delete from nilai_akhir where pembelajaran_id in ('{P}','{S}')"); nilai(P,99,70); nilai(S,4,90)
+    def gen(t,pid,rombel=A['rombel']): return req('POST','/api/dashboard/generate-nilai',t,{'pembelajaran_id':pid,'mata_pelajaran_id':100,'rombongan_belajar_id':rombel})
+    for u in ['admin','bekas','tu','siswa','adminB']:
+        reset(); st,d=gen(tok[u],P); cek(f'{u} generate nilai 403, tidak ditulis',st==403 and hasil()=='',(st,hasil()))
+    for u in ['guru','wali','waka']:
+        reset(); st,d=gen(tok[u],P); cek(f'{u} generate nilai 200',st==200 and hasil()=='80',(st,hasil(),str(d)[:150]))
+    for label,palsu in [('rombel lain',R2),('rombel sekolah lain',Bs['rombel'])]:
+        reset(); st,d=gen(tok['guru'],P,palsu); cek(f'kiriman {label} diabaikan (rombel dari data mapel)',st==200 and hasil()=='80',(st,hasil()))
+    for u,pid,n in [('guru',L,'mapel yang tidak diampu'),('wali',L,'mapel rombel lain'),('guru',X,'mapel sekolah lain'),('waka',X,'mapel sekolah lain')]:
+        st,d=gen(tok[u],pid,A['rombel']); cek(f'{u} generate {n} 403',st==403,(st,str(d)[:100]))
+    st,d=gen(tok['guru'],'77777777-7777-7777-7777-777777777777'); cek('mapel tidak ada 403',st==403,(st,str(d)[:100]))
+    sql(f"update pembelajaran set guru_pengajar_id='{guru_id('bekas')}' where pembelajaran_id='{P}'")
+    reset(); st,d=gen(tok['bekas'],P); cek('guru pengajar (team teaching) generate 200',st==200 and hasil()=='80',(st,hasil()))
+    sql(f"update pembelajaran set guru_id='{guru_id('tu')}', guru_pengajar_id=null where pembelajaran_id='{P}'")
+    reset(); st,d=gen(tok['tu'],P); cek('tercatat pengampu tanpa role guru 403',st==403 and hasil()=='',(st,hasil()))
+    bersih()
+
 total()
