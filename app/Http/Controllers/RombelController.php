@@ -210,15 +210,15 @@ class RombelController extends Controller
             'title' => 'Gagal!',
             'text' => 'Permintaan tidak ditemukan!',
         ];
+        $user = request()->user();
+        if(!$this->punyaRolePeriodeAktif(['admin', 'waka', 'tu'])){
+            return response()->json([
+                'color' => 'error',
+                'title' => 'Gagal!',
+                'text' => 'Anda tidak berhak mengeluarkan anggota rombel.',
+            ], 403);
+        }
         if(request()->data == 'rombel'){
-            $user = request()->user();
-            if(!$this->punyaRolePeriodeAktif(['admin', 'waka', 'tu'])){
-                return response()->json([
-                    'color' => 'error',
-                    'title' => 'Gagal!',
-                    'text' => 'Anda tidak berhak mengeluarkan anggota rombel.',
-                ], 403);
-            }
             $ids = collect(Arr::wrap(request()->anggota_rombel_id))
                 ->filter(fn($id) => is_string($id) && Str::isUuid($id))
                 ->unique()->values();
@@ -248,26 +248,28 @@ class RombelController extends Controller
             ]);
         }
         if(request()->data == 'prakerin'){
-            $find = AnggotaAktPd::find(request()->anggota_rombel_id);
-            if($find){
-                if($find->delete()){
-                    $data = [
-                        'color' => 'success',
-                        'title' => 'Berhasil!',
-                        'text' => 'Data Peserta Prakerin berhasil di hapus',
-                    ];
-                } else {
-                    $data = [
-                        'color' => 'error',
-                        'title' => 'Gagal!',
-                        'text' => 'Data Peserta Prakerin tidak ditemukan. Silahkan coba beberapa saat lagi!',
-                    ];
-                }
+            $id = request()->anggota_rombel_id;
+            $find = is_string($id) && Str::isUuid($id)
+                ? AnggotaAktPd::where('sekolah_id', $user->sekolah_id)->find($id)
+                : null;
+            if(!$find){
+                return response()->json([
+                    'color' => 'error',
+                    'title' => 'Gagal!',
+                    'text' => 'Peserta Prakerin tidak ditemukan. Silahkan muat ulang aplikasi!',
+                ], 404);
+            }
+            if($find->delete()){
+                $data = [
+                    'color' => 'success',
+                    'title' => 'Berhasil!',
+                    'text' => 'Data Peserta Prakerin berhasil di hapus',
+                ];
             } else {
                 $data = [
                     'color' => 'error',
                     'title' => 'Gagal!',
-                    'text' => 'Data Peserta Prakerin di hapus. Silahkan coba beberapa saat lagi!',
+                    'text' => 'Data Peserta Prakerin gagal di hapus. Silahkan coba beberapa saat lagi!',
                 ];
             }
         }
