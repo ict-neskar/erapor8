@@ -716,6 +716,9 @@ class SettingController extends Controller
         $text_success = 'Unknow';
         $text_failed = 'Unknow';
         if(request()->aksi == 'hapus-akses'){
+            if($tolak = $this->tolakUbahRole($user?->sekolah_id)){
+                return $tolak;
+            }
             $text_success = 'Hak Akses berhasil dihapus';
             $text_failed = 'Hak Akses Pengguna gagal dihapus.';
             $update = $user->removeRole(request()->role, request()->periode_aktif);
@@ -747,6 +750,9 @@ class SettingController extends Controller
     }
     public function update_akses(){
         $user = User::find(request()->user_id);
+        if($tolak = $this->tolakUbahRole($user?->sekolah_id)){
+            return $tolak;
+        }
         foreach(request()->akses as $akses){
             if(!$user->hasRole($akses, request()->periode_aktif)){
                 $user->addRole($akses, request()->periode_aktif);
@@ -759,7 +765,22 @@ class SettingController extends Controller
         ];
         return response()->json($data);
     }
+    /** Role hanya boleh diubah Administrator, dan hanya untuk sekolahnya sendiri. */
+    private function tolakUbahRole($sekolah_id){
+        if($this->punyaRolePeriodeAktif('admin') && $sekolah_id && $sekolah_id === request()->user()->sekolah_id){
+            return null;
+        }
+        return response()->json([
+            'color' => 'error',
+            'title' => 'Gagal!',
+            'text' => 'Hanya Administrator yang boleh mengubah hak akses pengguna.',
+        ], 403);
+    }
     public function generate_pengguna(){
+        // Generate pengguna menambah & mencabut role (termasuk admin), jadi aturannya sama dengan ubah akses.
+        if($tolak = $this->tolakUbahRole(request()->sekolah_id)){
+            return $tolak;
+        }
         $function = 'generate_'.request()->aksi;
         $data = $this->{$function}();
         return response()->json($data);
