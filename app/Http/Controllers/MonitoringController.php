@@ -203,7 +203,8 @@ class MonitoringController extends Controller
     private function get_rombel(){
         $data = RombonganBelajar::where(function($query){
             $query->where('semester_id', request()->semester_id);
-            $query->where('sekolah_id', request()->sekolah_id);
+            // Sekolah akun yang login, bukan kiriman klien
+            $query->where('sekolah_id', request()->user()->sekolah_id);
             $query->where('jenis_rombel', 1);
         })
         // Tanpa tingkat (halaman Admin "Cetak Rapor Kelas") = semua rombel reguler.
@@ -212,11 +213,14 @@ class MonitoringController extends Controller
         return $data;
     }
     private function get_siswa(){
+        // Rombel harus milik sekolah akun yang login
+        $rombel = RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
+            ->find(request()->rombongan_belajar_id);
+        abort_unless($rombel, 404, 'Rombongan belajar tidak ditemukan.');
         $data = PesertaDidik::withWhereHas('anggota_rombel', function($query){
             $query->where('rombongan_belajar_id', request()->rombongan_belajar_id);
         })->orderByRaw('LOWER(nama) ASC')->get();
         //if(request()->aksi == 'cetak-rapor'){
-        $rombel = RombonganBelajar::find(request()->rombongan_belajar_id);
         $merdeka = Str::of($rombel->kurikulum->nama_kurikulum)->contains('Merdeka');
         //}
         return [

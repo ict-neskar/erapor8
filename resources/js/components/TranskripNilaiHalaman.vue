@@ -2,11 +2,12 @@
 import { Indonesian } from 'flatpickr/dist/l10n/id.js'
 import { buatZipPdf } from '@/utils/zipPdf'
 
-// Transkrip Nilai (Admin): Kelas X–XII per semester dari nilai akhir rapor — siswa aktif maupun alumni
+// Transkrip Nilai (Admin, Waka, TU): Kelas X–XII per semester dari nilai akhir rapor — siswa aktif maupun alumni
 // (pilih tahun pelajaran lama). PDF per siswa / ZIP satu kelas (dirakit di browser), Excel per siswa / per kelas.
 // Dipakai dua halaman (menu sidebar Transkrip Nilai → Semua Kelas / Kelas XII); khususXii = hanya rombel kelas akhir.
 // Nilai yang tidak ada di rapor dapat diisi Admin (Edit Nilai per siswa / impor template Excel per kelas) —
 // tersimpan terpisah (transkrip_nilai_manual).
+// Tata Usaha hanya lihat, PDF & Excel: bolehKelola (dari server) = false → pengaturan, edit & impor disembunyikan.
 // walas = halaman Wali Kelas → Transkrip Nilai: hanya rombel yang ia walikan semester ini (dicari server dari akun
 // yang login), PDF per siswa & ZIP saja — tanpa pengaturan, Excel, maupun edit/impor nilai.
 const props = defineProps({
@@ -16,6 +17,7 @@ const props = defineProps({
 
 const sekolahId = $user.sekolah_id
 const daftarSemester = ref([])
+const bolehKelola = ref(false)
 const daftarRombel = ref([])
 const siswa = ref([])
 const namaRombel = ref('')
@@ -44,6 +46,7 @@ onMounted(async () => {
   try {
     const { data } = await useApi(createUrl('/transkrip'))
     daftarSemester.value = data.value?.semester ?? []
+    bolehKelola.value = data.value?.boleh_kelola === true
     if (data.value?.setelan) setelan.value = { ...data.value.setelan }
     const aktif = semesterTampil.value.find(s => s.semester_id == $semester.semester_id)
     pilih.value.semester_id = aktif ? aktif.semester_id : semesterTampil.value[0]?.semester_id ?? null
@@ -334,7 +337,7 @@ const unggahImpor = async () => {
         </VAlert>
       </VCardText>
       <VCardText v-else>
-        <VExpansionPanels class="mb-6">
+        <VExpansionPanels v-if="bolehKelola" class="mb-6">
           <VExpansionPanel>
             <VExpansionPanelTitle>
               <VIcon icon="tabler-settings" class="me-2" /> Pengaturan Transkrip
@@ -358,7 +361,8 @@ const unggahImpor = async () => {
                 </VCol>
                 <VCol cols="12" class="d-flex align-center gap-4 flex-wrap">
                   <VBtn :loading="loading.setelan" :disabled="loading.setelan" @click="simpanSetelan">Simpan Pengaturan</VBtn>
-                  <span class="text-body-2">Logo Dinas &amp; Gambar Kop diatur di <RouterLink :to="{ name: 'pengaturan-umum' }">Pengaturan Umum</RouterLink>.</span>
+                  <span v-if="$can('read', 'Administrator')" class="text-body-2">Logo Dinas &amp; Gambar Kop diatur di <RouterLink :to="{ name: 'pengaturan-umum' }">Pengaturan Umum</RouterLink>.</span>
+                  <span v-else class="text-body-2">Logo Dinas &amp; Gambar Kop diatur Administrator di Pengaturan Umum.</span>
                 </VCol>
               </VRow>
             </VExpansionPanelText>
@@ -398,7 +402,8 @@ const unggahImpor = async () => {
                 target="_blank" :disabled="zip.jalan">
                 Excel Satu Kelas
               </VBtn>
-              <VBtn color="primary" variant="tonal" prepend-icon="tabler-file-upload" :disabled="zip.jalan" @click="bukaImpor">
+              <VBtn v-if="bolehKelola" color="primary" variant="tonal" prepend-icon="tabler-file-upload" :disabled="zip.jalan"
+                @click="bukaImpor">
                 Isi Nilai via Excel
               </VBtn>
             </template>
@@ -415,7 +420,7 @@ const unggahImpor = async () => {
           <thead>
             <tr>
               <th>Peserta Didik</th>
-              <th v-if="!walas" class="text-center">Nilai</th>
+              <th v-if="bolehKelola" class="text-center">Nilai</th>
               <th class="text-center">PDF</th>
               <th v-if="!walas" class="text-center">Excel</th>
             </tr>
@@ -425,7 +430,7 @@ const unggahImpor = async () => {
               <td>
                 <ProfileSiswa :item="item" />
               </td>
-              <td v-if="!walas" class="text-center">
+              <td v-if="bolehKelola" class="text-center">
                 <VBtn size="x-large" icon="tabler-edit" color="primary" variant="text" @click="bukaEdit(item)" />
               </td>
               <td class="text-center">

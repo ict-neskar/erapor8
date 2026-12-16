@@ -140,6 +140,10 @@ class SettingController extends Controller
         return number_format($bytes / (1024 * 1024), 2);
     }
     public function update(Request $request){
+        // Termasuk mengganti periode aktif: hanya Administrator, untuk sekolahnya sendiri.
+        if(!$this->adminSekolah($request->sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh mengubah pengaturan.');
+        }
         $request->validate(
             [
                 'jabatan' => 'required',
@@ -385,10 +389,17 @@ class SettingController extends Controller
         return response()->json($data);
     }
     public function reset_setting(){
+        $sekolahId = request()->user()->sekolah_id;
+        if(!$this->adminSekolah(request()->sekolah_id ?: $sekolahId)){
+            return $this->tolak('Hanya Administrator yang boleh menghapus pengaturan.');
+        }
         // sekolah_id dikirim oleh setelan per sekolah (logo dinas, gambar kop) agar sekolah lain tidak ikut terhapus.
         // Setelan per tahun (TTD kepala sekolah) + semester_id: hanya tahun pelajaran itu yang dihapus.
         Setting::where('key', request()->data)
-            ->when(request()->sekolah_id, fn ($query) => $query->where('sekolah_id', request()->sekolah_id))
+            // Tanpa sekolah_id (mis. bg_login) hanya setelan global & sekolah sendiri, bukan sekolah lain.
+            ->when(request()->sekolah_id,
+                fn ($query) => $query->where('sekolah_id', $sekolahId),
+                fn ($query) => $query->where(fn ($q) => $q->whereNull('sekolah_id')->orWhere('sekolah_id', $sekolahId)))
             ->when(request()->semester_id && in_array(request()->data, setting_per_tahun(), true),
                 fn ($query) => $query->where('semester_id', 'like', substr(request()->semester_id, 0, 4) . '_'))
             ->delete();
@@ -407,6 +418,10 @@ class SettingController extends Controller
      * PD sengaja tidak memakai peran 'siswa': peran tercatat di periode saat akun dibuat, sehingga bisa kosong.
      */
     public function users(){
+        // Daftar ini memuat password bawaan: hanya Administrator, untuk sekolahnya sendiri.
+        if(!$this->adminSekolah(request()->sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh melihat daftar pengguna.');
+        }
         $periode = request()->periode_aktif;
         $team = Team::where('name', $periode)->first();
         $cari = trim((string) request()->q);
@@ -461,8 +476,7 @@ class SettingController extends Controller
      * tombol "Simpan & Pratinjau PDF" di Pengaturan Umum (tombol Simpan utama juga menyimpannya lewat update()).
      */
     public function foto_cover(Request $request){
-        $semester = Semester::find($request->semester_id);
-        if(!$semester || !$request->user()->hasRole('admin', $semester->nama)){
+        if(!$this->adminSekolah($request->sekolah_id)){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengubah pengaturan ini.'], 403);
         }
         return response()->json([
@@ -522,7 +536,7 @@ class SettingController extends Controller
     public function unduh_pengguna(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengunduh daftar pengguna.'], 403);
         }
         @set_time_limit(300);
@@ -611,7 +625,8 @@ class SettingController extends Controller
     public function login_sebagai(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        // Hak Admin dilihat di periode aktif; semester_id kiriman hanya menentukan data yang dibuka.
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
@@ -644,7 +659,7 @@ class SettingController extends Controller
     public function password_ptk(){
         $semester = Semester::find(request()->semester_id);
         $admin = request()->user();
-        if(!$semester || !$admin->hasRole('admin', $semester->nama)){
+        if(!$semester || !$this->punyaRolePeriodeAktif('admin')){
             return response()->json([
                 'color' => 'error',
                 'title' => 'Gagal!',
@@ -694,6 +709,9 @@ class SettingController extends Controller
     public function detil_user(){
         $team = Team::where('name', request()->periode_aktif)->first();
         $user = User::with(['roles'])->find(request()->user_id);
+        if(!$this->bolehKelolaAkun($user)){
+            return $this->tolak('Anda hanya boleh melihat akun Anda sendiri.');
+        }
         $user_roles = $user->rolesTeams;
         $roles = [];
         if($user->guru_id){
@@ -716,11 +734,17 @@ class SettingController extends Controller
         $text_success = 'Unknow';
         $text_failed = 'Unknow';
         if(request()->aksi == 'hapus-akses'){
+            if($tolak = $this->tolakUbahRole($user?->sekolah_id)){
+                return $tolak;
+            }
             $text_success = 'Hak Akses berhasil dihapus';
             $text_failed = 'Hak Akses Pengguna gagal dihapus.';
             $update = $user->removeRole(request()->role, request()->periode_aktif);
         }
         if(request()->aksi == 'reset-password'){
+            if(!$this->bolehKelolaAkun($user)){
+                return $this->tolak('Anda hanya boleh mereset password akun Anda sendiri.');
+            }
             $text_success = 'Password pengguna berhasil direset';
             $text_failed = 'Password pengguna gagal direset.';
             if(!$user->default_password){
@@ -747,6 +771,9 @@ class SettingController extends Controller
     }
     public function update_akses(){
         $user = User::find(request()->user_id);
+        if($tolak = $this->tolakUbahRole($user?->sekolah_id)){
+            return $tolak;
+        }
         foreach(request()->akses as $akses){
             if(!$user->hasRole($akses, request()->periode_aktif)){
                 $user->addRole($akses, request()->periode_aktif);
@@ -759,7 +786,33 @@ class SettingController extends Controller
         ];
         return response()->json($data);
     }
+    /** Role hanya boleh diubah Administrator, dan hanya untuk sekolahnya sendiri. */
+    private function tolakUbahRole($sekolah_id){
+        if($this->adminSekolah($sekolah_id)){
+            return null;
+        }
+        return $this->tolak('Hanya Administrator yang boleh mengubah hak akses pengguna.');
+    }
+    /** Administrator periode aktif di sekolah tersebut. */
+    private function adminSekolah($sekolah_id): bool{
+        return $sekolah_id && $sekolah_id === request()->user()->sekolah_id && $this->punyaRolePeriodeAktif('admin');
+    }
+    /** Akun sendiri, atau Administrator atas akun di sekolahnya. */
+    private function bolehKelolaAkun(?User $user): bool{
+        return $user && ($user->user_id === request()->user()->user_id || $this->adminSekolah($user->sekolah_id));
+    }
+    private function tolak(string $pesan){
+        return response()->json([
+            'color' => 'error',
+            'title' => 'Gagal!',
+            'text' => $pesan,
+        ], 403);
+    }
     public function generate_pengguna(){
+        // Generate pengguna menambah & mencabut role (termasuk admin), jadi aturannya sama dengan ubah akses.
+        if($tolak = $this->tolakUbahRole(request()->sekolah_id)){
+            return $tolak;
+        }
         $function = 'generate_'.request()->aksi;
         $data = $this->{$function}();
         return response()->json($data);
@@ -1100,8 +1153,7 @@ class SettingController extends Controller
      */
     private function bukanAdminBackup()
     {
-        $semester = Semester::find(request()->semester_id) ?? Semester::where('periode_aktif', 1)->first();
-        if(!$semester || !request()->user()?->hasRole('admin', $semester->nama)){
+        if(!$this->punyaRolePeriodeAktif('admin')){
             return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Hanya Administrator yang boleh mengelola backup database.'], 403);
         }
         return null;

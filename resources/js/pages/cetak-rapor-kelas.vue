@@ -1,10 +1,10 @@
 <script setup>
-// Admin: Cetak Rapor kelas mana pun — pilih rombel, isinya sama dengan halaman Wali Kelas (walas/cetak-rapor),
+// Admin & Waka Kurikulum: Cetak Rapor kelas mana pun — pilih rombel, isinya sama dengan halaman Wali Kelas (walas/cetak-rapor),
 // termasuk unduh semua PDF jadi ZIP. Isi tabel: components/CetakRaporTabel.vue.
 definePage({
   meta: {
     action: 'read',
-    subject: 'Administrator',
+    subject: 'Cetak_Rapor_Kelas',
     title: 'Cetak Rapor Kelas',
   },
 })

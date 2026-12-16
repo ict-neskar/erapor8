@@ -20,7 +20,9 @@ class DashboardController extends Controller
     public function index()
     {
         $user = auth()->user();
-        if($user->hasRole(['admin', 'tu'], request()->periode_aktif)){
+        // Tampilan Admin: role di periode aktif server (bukan nama periode kiriman browser), data sekolah akun.
+        if($this->punyaRolePeriodeAktif(['admin', 'tu'])){
+            request()->merge(['sekolah_id' => $user->sekolah_id]);
             $data = $this->dashboard_admin();
         } elseif($user->hasRole('guru', request()->periode_aktif)){
             $data = $this->dashboard_guru();
@@ -34,13 +36,22 @@ class DashboardController extends Controller
     public function status_penilaian(){
       $insert = 0;
       if(request()->has('rombongan_belajar_id')){
+         // Kunci nilai satu rombel: hanya wali rombel itu.
          $rombel = RombonganBelajar::find(request()->rombongan_belajar_id);
+         if(!$rombel || $rombel->sekolah_id !== request()->user()->sekolah_id || !$this->waliRombel($rombel)){
+            return $this->tolak('Hanya wali kelas rombongan belajar ini yang boleh mengubah status penilaiannya.');
+         }
          $rombel->kunci_nilai = (request()->status) ? 0 : 1;
          $insert = $rombel->save();
       } else {
+         // Buka/tutup penilaian satu sekolah: hanya Admin periode aktif, untuk sekolahnya sendiri.
+         $sekolah_id = request()->user()->sekolah_id;
+         if(!$this->punyaRolePeriodeAktif('admin') || (request()->sekolah_id && request()->sekolah_id !== $sekolah_id)){
+            return $this->tolak('Hanya Administrator yang boleh mengubah status penilaian sekolah.');
+         }
          $insert = StatusPenilaian::updateOrCreate(
             [
-               'sekolah_id' => request()->sekolah_id,
+               'sekolah_id' => $sekolah_id,
                'semester_id' => request()->semester_id,
             ],
             ['status' => (request()->status) ? 1 : 0]
@@ -63,6 +74,28 @@ class DashboardController extends Controller
      }
      return response()->json($data);
    }
+    private function tolak(string $pesan){
+        return response()->json([
+            'color' => 'error',
+            'title' => 'Gagal!',
+            'text' => $pesan,
+        ], 403);
+    }
+    /** Akun tercatat sebagai wali rombel ini dan punya role wali/pilihan di periode aktif. */
+    private function waliRombel(?RombonganBelajar $rombel): bool{
+        $guru_id = request()->user()->guru_id;
+        return $rombel && $guru_id && $rombel->guru_id === $guru_id && $this->punyaRolePeriodeAktif(['wali', 'pilihan']);
+    }
+    /** Mapel di sekolah akun: role pengawas di periode aktif, guru pengampunya, atau wali rombelnya. */
+    private function bolehPenilaian(?Pembelajaran $mapel, array $pengawas): bool{
+        $user = request()->user();
+        if(!$mapel || $mapel->sekolah_id !== $user->sekolah_id){
+            return false;
+        }
+        $pengampu = $user->guru_id && in_array($user->guru_id, [$mapel->guru_id, $mapel->guru_pengajar_id], true)
+            && $this->punyaRolePeriodeAktif('guru');
+        return $pengampu || $this->punyaRolePeriodeAktif($pengawas) || $this->waliRombel($mapel->rombongan_belajar);
+    }
     private function dashboard_admin(){
         $sekolah = Sekolah::with(['kepala_sekolah' => function($query){
             $query->where('semester_id', request()->semester_id);
@@ -170,7 +203,8 @@ class DashboardController extends Controller
                 'app_name' => config('app.name'),
                 'app_version' => get_setting('app_version'),
                 'db_version' => get_setting('db_version'),
-                'status_penilaian' => ($status_penilaian->status) ? TRUE: FALSE
+                'status_penilaian' => ($status_penilaian->status) ? TRUE: FALSE,
+                'bisa_ubah_status' => $this->punyaRolePeriodeAktif('admin'),
             ],
             'text_wa' => urlencode('Mohon bantuan terkait e-Rapor SMK'."\n".'NPSN:'.$sekolah->npsn),
             'helpdesk' => [
@@ -477,6 +511,12 @@ class DashboardController extends Controller
       return $data;
    }
     public function detil_penilaian(){
+        // Berisi data siswa: guru pengampu, wali rombelnya, Waka, atau Admin. Rombel diambil dari data mapel.
+        $mapel = Pembelajaran::find(request()->pembelajaran_id);
+        if(!$this->bolehPenilaian($mapel, ['waka', 'admin'])){
+            return $this->tolak('Anda tidak berhak melihat penilaian mata pelajaran ini.');
+        }
+        request()->merge(['rombongan_belajar_id' => $mapel->rombongan_belajar_id]);
         $pembelajaran = Pembelajaran::with([
             'induk' => function($query){
                 $query->whereNotNull('kelompok_id');
@@ -546,6 +586,12 @@ class DashboardController extends Controller
         ]);
     }
     public function generate_nilai(){
+      // Guru pengampu, wali rombelnya, atau Waka Kurikulum. Rombel diambil dari data mapel, bukan dari browser.
+      $mapel = Pembelajaran::find(request()->pembelajaran_id);
+      if(!$this->bolehPenilaian($mapel, ['waka'])){
+         return $this->tolak('Anda tidak berhak mengolah nilai mata pelajaran ini.');
+      }
+      request()->merge(['rombongan_belajar_id' => $mapel->rombongan_belajar_id]);
       $pembelajaran = Pembelajaran::with([
          'rombongan_belajar' => function($query){
             $query->with(['pd' => function($query){

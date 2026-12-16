@@ -337,7 +337,29 @@ class AuthController extends Controller
                 ],
             ];
         }
-        $userAbility = array_filter(array_merge($general, $admin, $tu, $guru, $waka, $wali, $pilihan, $kaprog, $projek, $internal, $pembina_ekskul, $pembimbing, $siswa));
+        // Cetak Rapor Kelas & Transkrip Nilai: Administrator dan Waka Kurikulum.
+        // Tata Usaha hanya Transkrip Nilai (lihat, PDF, Excel).
+        $pengelolaRapor = [];
+        if($user->hasRole(['admin', 'waka'], $semester->nama)){
+            $pengelolaRapor = [
+                [
+                    'action' => 'read',
+                    'subject' => 'Cetak_Rapor_Kelas'
+                ],
+                [
+                    'action' => 'read',
+                    'subject' => 'Transkrip_Nilai'
+                ],
+            ];
+        } elseif($user->hasRole('tu', $semester->nama)){
+            $pengelolaRapor = [
+                [
+                    'action' => 'read',
+                    'subject' => 'Transkrip_Nilai'
+                ],
+            ];
+        }
+        $userAbility = array_filter(array_merge($general, $pengelolaRapor, $admin, $tu, $guru, $waka, $wali, $pilihan, $kaprog, $projek, $internal, $pembina_ekskul, $pembimbing, $siswa));
         $roles = $user->roles()->wherePivot('team_id', $team->id)->get()->pluck('display_name')->toArray();
         //$roles = $user->roles->unique()->pluck('display_name')->toArray();
         $sekolah = $user->sekolah;

@@ -18,6 +18,8 @@ use App\Models\OpsiBudayaKerja;
 use App\Models\PesertaDidik;
 use App\Models\Pembelajaran;
 use App\Services\TandaTanganGuru;
+use App\Services\FotoSiswa;
+use App\Services\GambarS3;
 use Carbon\Carbon;
 use PDF;
 use Storage;
@@ -84,34 +86,29 @@ class CetakController extends Controller
 		])->find(request()->route('peserta_didik_id')) ?? abort(response('Siswa tidak ditemukan (mungkin sudah keluar / dihapus saat sinkron Dapodik).', 404));
 
 		
-		$logo_sekolah = ($pd->kelas->sekolah && $pd->kelas->sekolah->logo_sekolah)
-		? Storage::disk('s3')->url('neskar_logo.png')
-		: public_path('./images/tutwuri.png');
-
-		$nomor_induk = $pd->no_induk;
+		// Watermark: logo di S3 bila sekolah punya logo, selain itu Tut Wuri lokal. Tanpa logo untuk angkatan 2023 ke bawah.
+		$nomor_induk = trim((string) $pd->no_induk);
 		$tahun_ajaran_id = substr($nomor_induk, 0, 4);
-		$pas_foto = null;
-
-		if (Storage::disk('s3')->exists($tahun_ajaran_id)) {
-			$base_path = $tahun_ajaran_id;
-			$filename = trim($tahun_ajaran_id.'/'.$nomor_induk);	
-			$upper = $filename.'.JPG';
-			$lower = $filename.'.jpg';
-			if (Storage::disk('s3')->exists($upper)) {
-				$pas_foto = Storage::disk('s3')->url($upper);
-			} else if (Storage::disk('s3')->exists($lower)) {
-				$pas_foto = Storage::disk('s3')->url($lower);
+		$tahun_ajaran_prefix_raw = $pd->diterima ? Carbon::parse($pd->getAttributes()['diterima'])->format('Y') : '20'.substr($tahun_ajaran_id, 0, 2);
+		$logo_sekolah = null;
+		$logo_s3 = null;
+		if ((int) $tahun_ajaran_prefix_raw > 2023) {
+			if ($pd->kelas->sekolah && $pd->kelas->sekolah->logo_sekolah) {
+				$logo_s3 = GambarS3::ambil('neskar_logo.png');
+				$logo_sekolah = $logo_s3 ? 'var:logo_s3' : null;
 			} else {
-				$pas_foto = null;
+				$logo_sekolah = public_path('./images/tutwuri.png');
 			}
 		}
 
-		// Remove school's logo for 2022 and below
-		$tahun_ajaran_prefix_raw = $pd->diterima ? Carbon::parse($pd->getAttributes()['diterima'])->format('Y') : '20'.substr($tahun_ajaran_id, 0, 2);
-		$tahun_ajaran_prefix = (int) $tahun_ajaran_prefix_raw;
-		if ($tahun_ajaran_prefix <= 2023) {
-			$logo_sekolah = null;
+		// Pas foto S3 hanya cadangan bila tidak ada foto unggahan. Kosong = kotak "Pas Foto" di template.
+		$foto_lokal = FotoSiswa::tampilDiRapor($pd->sekolah_id) && FotoSiswa::pathCetak($pd);
+		$foto_s3 = null;
+		if (!$foto_lokal && $nomor_induk !== '') {
+			$berkas = $tahun_ajaran_id.'/'.$nomor_induk;
+			$foto_s3 = GambarS3::ambil($berkas.'.JPG') ?? GambarS3::ambil($berkas.'.jpg');
 		}
+		$pas_foto = $foto_s3 ? 'var:foto_s3' : null;
 
 		$params = [
 			'pd' => $pd,
@@ -129,6 +126,13 @@ class CetakController extends Controller
 			'margin_footer' => 5,
 		]);
 
+		// Gambar S3 sudah diunduh di atas, jadi mPDF tidak menghubungi S3 sendiri.
+		if ($logo_s3) {
+			$pdf->getMpdf()->imageVars['logo_s3'] = $logo_s3;
+		}
+		if ($foto_s3) {
+			$pdf->getMpdf()->imageVars['foto_s3'] = $foto_s3;
+		}
 		$pdf->getMpdf()->defaultfooterfontsize=7;
 		$pdf->getMpdf()->defaultfooterline=0;
 		$general_title = strtoupper($pd->nama).' - '.$pd->kelas->nama;
