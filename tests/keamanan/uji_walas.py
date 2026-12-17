@@ -31,9 +31,15 @@ def jumlah(aksi,a):
 SIMPAN=list(isian([AR1]))
 
 # --- Wali kelas sah
-# Kokurikuler baru ada di semester >= 20251 (periode uji ini 20221); jalur suksesnya di uji_kokurikuler.py
-kosongkan(); sebelum=semua(); st,d=simpan(tok['wali'],'kokurikuler',[AR1]); cek('wali simpan kokurikuler sebelum 20251 ditolak 403',st==403 and semua()==sebelum,(st,str(d)[:200]))
-for aksi in [a for a in SIMPAN if a!='kokurikuler']:
+# Kokurikuler & Catatan Wali baru ada di semester >= 20251 (periode uji ini 20221);
+# jalur suksesnya di uji_kokurikuler.py dan uji_catatan_walas.py
+PPA_REVISI=['kokurikuler','catatan-walas']
+for aksi in PPA_REVISI:
+    kosongkan(); sebelum=semua(); st,d=simpan(tok['wali'],aksi,[AR1]); cek(f'wali simpan {aksi} sebelum 20251 ditolak 403',st==403 and semua()==sebelum,(st,str(d)[:200]))
+kosongkan(); sebelum=semua()
+st,d=req('POST','/api/walas/save',tok['wali'],{'aksi':'catatan_walas',**identitas(),**isian([AR1])['catatan-walas']})
+cek('wali simpan aksi=catatan_walas (ejaan halaman) sebelum 20251 ditolak 403',st==403 and semua()==sebelum,(st,str(d)[:200]))
+for aksi in [a for a in SIMPAN if a not in PPA_REVISI]:
     kosongkan(); st,d=simpan(tok['wali'],aksi,[AR1])
     cek(f'wali simpan {aksi} siswanya',st==200 and d['color']=='success' and jumlah(aksi,AR1)==1,(st,str(d)[:200]))
     kosongkan(); st,d=simpan(tok['wali'],aksi,[AR1],sek=Bs['sek'])
@@ -43,9 +49,6 @@ for aksi in [a for a in SIMPAN if a!='kokurikuler']:
         cek(f'wali simpan {aksi} siswa {label} 403, tidak berubah',st==403 and semua()==sebelum,(st,str(d)[:200]))
 
 # Halaman Catatan Wali Kelas mengirim aksi dengan garis bawah
-kosongkan()
-st,d=req('POST','/api/walas/save',tok['wali'],{'aksi':'catatan_walas',**identitas(),**isian([AR1])['catatan-walas']})
-cek('wali simpan aksi=catatan_walas (ejaan halaman)',st==200 and jumlah('catatan-walas',AR1)==1,(st,str(d)[:200]))
 st,d=req('GET','/api/walas?aksi=catatan_walas&'+'&'.join(f'{a}={b}' for a,b in identitas().items()),tok['wali'])
 cek('wali lihat aksi=catatan_walas (ejaan halaman)',st==200 and 'siswa a' in str(d).lower(),(st,str(d)[:200]))
 

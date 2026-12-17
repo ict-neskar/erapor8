@@ -55,7 +55,7 @@ declare module 'vue' {
     FotoCoverAtur: typeof import('./resources/js/components/FotoCoverAtur.vue')['default']
     FotoSiswaPanel: typeof import('./resources/js/components/FotoSiswaPanel.vue')['default']
     I18n: typeof import('./resources/js/@core/components/I18n.vue')['default']
-    ImporKokurikuler: typeof import('./resources/js/components/ImporKokurikuler.vue')['default']
+    ImporCatatan: typeof import('./resources/js/components/ImporCatatan.vue')['default']
     LeggerTabel: typeof import('./resources/js/components/LeggerTabel.vue')['default']
     LoadingDialog: typeof import('./resources/js/components/LoadingDialog.vue')['default']
     MoreBtn: typeof import('./resources/js/@core/components/MoreBtn.vue')['default']
