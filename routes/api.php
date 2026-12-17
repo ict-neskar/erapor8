@@ -185,6 +185,11 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::get('/kokurikuler/template', [WalasController::class, 'template_kokurikuler']);
         Route::post('/kokurikuler/pratinjau', [WalasController::class, 'pratinjau_kokurikuler']);
         Route::post('/kokurikuler/impor', [WalasController::class, 'impor_kokurikuler']);
+
+        // Sama, untuk Catatan Wali Kelas (hanya PPA Revisi)
+        Route::get('/catatan-walas/template', [WalasController::class, 'template_catatan_walas']);
+        Route::post('/catatan-walas/pratinjau', [WalasController::class, 'pratinjau_catatan_walas']);
+        Route::post('/catatan-walas/impor', [WalasController::class, 'impor_catatan_walas']);
     });
     Route::group(['prefix' => 'praktik-kerja-lapangan'], function () {
         Route::get('/', [PklController::class, 'index']);

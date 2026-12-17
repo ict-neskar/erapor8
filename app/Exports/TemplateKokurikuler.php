@@ -21,6 +21,7 @@ use PhpOffice\PhpSpreadsheet\Style\Protection;
 class TemplateKokurikuler extends DefaultValueBinder implements FromArray, WithTitle, WithEvents, WithCustomValueBinder, WithStrictNullComparison
 {
     public const HEADER = ['PD_ID', 'NAMA PESERTA DIDIK', 'NISN', 'Deskripsi Kokurikuler'];
+    protected const LABEL = 'Kokurikuler'; // awal nama sheet
 
     /** @param array $baris [peserta_didik_id, nama, nisn, deskripsi|null] per siswa */
     public function __construct(private readonly array $baris, private readonly string $semester_id) {}
@@ -28,17 +29,17 @@ class TemplateKokurikuler extends DefaultValueBinder implements FromArray, WithT
     /** Nama sheet memuat semester: berkas semester lain ditolak saat impor. */
     public static function namaSheet(string $semester_id): string
     {
-        return 'Kokurikuler ' . $semester_id;
+        return static::LABEL . ' ' . $semester_id;
     }
 
     public function title(): string
     {
-        return self::namaSheet($this->semester_id);
+        return static::namaSheet($this->semester_id);
     }
 
     public function array(): array
     {
-        return array_merge([self::HEADER], $this->baris);
+        return array_merge([static::HEADER], $this->baris);
     }
 
     /** Semua isian teks (nol di depan utuh; teks berawalan "=" tidak jadi rumus). */

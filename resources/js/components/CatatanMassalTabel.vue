@@ -196,8 +196,8 @@ onBeforeRouteLeave(() => {
           <VCardSubtitle v-if="!loading.body && siswa.length">
             {{ rombel?.nama }} · {{ jumlahTerisi }} dari {{ siswa.length }} siswa sudah terisi
           </VCardSubtitle>
-          <template v-if="jenis === 'kokurikuler' && isNewPpa && siswa.length" #append>
-            <ImporKokurikuler :belum-disimpan="jumlahBerubah > 0" @selesai="selesaiImpor" @galat="tampilkan" />
+          <template v-if="isNewPpa && siswa.length" #append>
+            <ImporCatatan :jenis="jenis" :judul="judul" :belum-disimpan="jumlahBerubah > 0" @selesai="selesaiImpor" @galat="tampilkan" />
           </template>
         </VCardItem>
         <VDivider />
