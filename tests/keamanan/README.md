@@ -9,7 +9,7 @@ Waka Kurikulum, Tata Usaha, guru, wali kelas, siswa, dan Administrator sekolah l
 - PHP dengan `pdo_pgsql`, `composer install` sudah dijalankan
 - PostgreSQL 14 atau lebih baru (cukup programnya: `initdb`, `pg_ctl`, `psql`, `createdb`)
 - Python 3
-- Port 55432, 8765, 9911–9915 bebas (dua yang pertama bisa diganti: `UJI_PG_PORT`, `UJI_APP_PORT`)
+- Port 55432, 8765–8769, 9911–9915 bebas (dua yang pertama bisa diganti: `UJI_PG_PORT`, `UJI_APP_PORT`)
 
 ## Menjalankan
 
@@ -20,7 +20,7 @@ bash tests/keamanan/jalankan.sh setting tu           # sebagian saja
 SIMPAN_HASIL=1 bash tests/keamanan/jalankan.sh       # folder hasil & log tidak dihapus
 ```
 
-Rangkaian: `periode akses akun backup foto_cover pd rombel ttd setting prakerin dashboard status_penilaian kunci_rombel generate_nilai detil_penilaian ketidakhadiran kokurikuler catatan_walas walas leger tu cetak`.
+Rangkaian: `periode akses akun backup foto_cover pd rombel ttd setting prakerin dashboard status_penilaian kunci_rombel generate_nilai detil_penilaian ketidakhadiran kokurikuler catatan_walas walas leger tu sinkron cetak`.
 
 ## Aman terhadap data asli
 

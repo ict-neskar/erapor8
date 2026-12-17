@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Middleware\SynchronizerGuard;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\DashboardController;
@@ -33,8 +34,8 @@ Route::group(['prefix' => 'auth'], function () {
     });
 });
 Route::group(['prefix' => 'sinkronisasi'], function () {
-    Route::post('/synchronizer', [SinkronisasiController::class, 'synchronizer'])->middleware('auth.apikey');
-    Route::post('/register', [SinkronisasiController::class, 'register']);
+    Route::post('/synchronizer', [SinkronisasiController::class, 'synchronizer'])->middleware([SynchronizerGuard::class, 'auth.apikey']);
+    Route::post('/register', [SinkronisasiController::class, 'register'])->middleware(SynchronizerGuard::class.':register');
 });
 Route::group(['middleware' => 'auth:sanctum'], function () {
     Route::group(['prefix' => 'dashboard'], function () {
