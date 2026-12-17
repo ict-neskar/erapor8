@@ -130,6 +130,10 @@ const terapkanDenganPilihan = timpa => {
   const ids = timpa ? terpilih.value : terpilih.value.filter(id => !bersih(isian.value[id]))
   selesaiTerapkan(isiKe(ids))
 }
+const selesaiImpor = async data => {
+  await muat()
+  tampilkan(data)
+}
 const selesaiTerapkan = jumlah => {
   tampilkan({
     color: 'success',
@@ -192,6 +196,9 @@ onBeforeRouteLeave(() => {
           <VCardSubtitle v-if="!loading.body && siswa.length">
             {{ rombel?.nama }} · {{ jumlahTerisi }} dari {{ siswa.length }} siswa sudah terisi
           </VCardSubtitle>
+          <template v-if="jenis === 'kokurikuler' && isNewPpa && siswa.length" #append>
+            <ImporKokurikuler :belum-disimpan="jumlahBerubah > 0" @selesai="selesaiImpor" @galat="tampilkan" />
+          </template>
         </VCardItem>
         <VDivider />
 

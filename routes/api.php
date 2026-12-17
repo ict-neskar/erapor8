@@ -180,6 +180,11 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::get('/ketidakhadiran/template', [WalasController::class, 'template_ketidakhadiran']);
         Route::post('/ketidakhadiran/pratinjau', [WalasController::class, 'pratinjau_ketidakhadiran']);
         Route::post('/ketidakhadiran/impor', [WalasController::class, 'impor_ketidakhadiran']);
+
+        // Sama, untuk deskripsi kokurikuler (hanya PPA Revisi)
+        Route::get('/kokurikuler/template', [WalasController::class, 'template_kokurikuler']);
+        Route::post('/kokurikuler/pratinjau', [WalasController::class, 'pratinjau_kokurikuler']);
+        Route::post('/kokurikuler/impor', [WalasController::class, 'impor_kokurikuler']);
     });
     Route::group(['prefix' => 'praktik-kerja-lapangan'], function () {
         Route::get('/', [PklController::class, 'index']);

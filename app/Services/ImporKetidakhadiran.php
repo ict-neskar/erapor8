@@ -7,13 +7,12 @@ use App\Models\Absensi;
 use App\Models\AnggotaRombel;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 
 class ImporKetidakhadiran
 {
+    use BacaTemplateWali;
+
     public const JENIS = ['sakit', 'izin', 'alpa'];
-    private const BARIS_MAKS = 2000;
 
     /** Anggota rombel reguler wali kelas ini pada satu semester, urut nama. */
     public function anggota(?string $guru_id, string $sekolah_id, string $semester_id): Collection
@@ -36,77 +35,19 @@ class ImporKetidakhadiran
      */
     public function periksa(string $path, Collection $anggota, string $semester_id, bool $kosongNol): array
     {
-        try {
-            $reader = new Xlsx();
-            if (!$reader->canRead($path)) {
-                return $this->tolak('Berkas bukan Excel .xlsx.');
-            }
-            foreach ($reader->listWorksheetInfo($path) as $info) {
-                if ($info['totalRows'] > self::BARIS_MAKS) {
-                    return $this->tolak('Berkas terlalu besar untuk template Ketidakhadiran.');
-                }
-            }
-            $reader->setReadDataOnly(true);
-            $sheet = $reader->load($path)->getSheet(0);
-        } catch (\Throwable $e) {
-            report($e);
-            return $this->tolak('Berkas tidak dapat dibaca. Unggah berkas .xlsx hasil "Unduh Template".');
+        $berkas = $this->bacaTemplate($path, $anggota, TemplateKetidakhadiran::HEADER, TemplateKetidakhadiran::namaSheet($semester_id), 'Ketidakhadiran');
+        if (isset($berkas['tolak'])) {
+            return $berkas;
         }
 
-        $header = [];
-        $kolomAkhir = $sheet->getHighestDataColumn(1);
-        foreach ($sheet->rangeToArray("A1:{$kolomAkhir}1", null, false, false)[0] as $sel) {
-            $header[] = (string) $sel;
-        }
-        while ($header && end($header) === '') {
-            array_pop($header);
-        }
-        if ($header !== TemplateKetidakhadiran::HEADER) {
-            return $this->tolak('Format berkas tidak dikenali. Baris pertama harus persis: ' . implode(' | ', TemplateKetidakhadiran::HEADER) . '. Gunakan berkas dari tombol "Unduh Template".');
-        }
-        if ($sheet->getTitle() !== TemplateKetidakhadiran::namaSheet($semester_id)) {
-            return $this->tolak('Berkas bukan template semester aktif. Unduh template yang baru lalu isi ulang.');
-        }
-
-        $peta = $anggota->keyBy(fn ($a) => strtolower($a->peserta_didik_id));
-        $terbaca = [];
-        $asing = [];
-        for ($r = 2, $akhir = $sheet->getHighestDataRow(); $r <= $akhir; $r++) {
-            $sel = [];
-            foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $kolom) {
-                $cell = $sheet->getCell($kolom . $r);
-                $sel[$kolom] = ['nilai' => $cell->getValue(), 'rumus' => $cell->getDataType() === DataType::TYPE_FORMULA];
-            }
-            if (!array_filter($sel, fn ($s) => trim((string) $s['nilai']) !== '')) {
-                continue;
-            }
-            $id = strtolower(trim((string) $sel['A']['nilai']));
-            if (!$peta->has($id)) {
-                $asing[] = ['baris' => $r, 'nama' => trim((string) $sel['B']['nilai']), 'alasan' => $id === '' ? 'PD_ID kosong' : 'PD_ID bukan siswa rombel Anda'];
-                continue;
-            }
-            $terbaca[] = ['baris' => $r, 'id' => $id, 'sel' => $sel];
-        }
-        if ($asing) {
-            return $this->tolak('Berkas ditolak: ada siswa di luar rombel Anda. Tidak ada data yang disimpan.', $asing);
-        }
-        if (!$terbaca) {
-            return $this->tolak('Berkas tidak berisi data siswa.');
-        }
-
-        $ganda = array_keys(array_filter(array_count_values(array_column($terbaca, 'id')), fn ($n) => $n > 1));
         $baris = [];
         $dilewati = [];
-        foreach ($terbaca as $b) {
-            $a = $peta[$b['id']];
+        foreach ($berkas['baris'] as $b) {
+            $a = $b['a'];
             $nama = $a->peserta_didik->nama;
             $lewati = fn (string $alasan) => ['baris' => $b['baris'], 'nama' => $nama, 'alasan' => $alasan];
-            if (in_array($b['id'], $ganda, true)) {
-                $dilewati[] = $lewati('PD_ID muncul lebih dari sekali');
-                continue;
-            }
-            if ($this->nisn($b['sel']['C']['nilai']) !== $this->nisn($a->peserta_didik->nisn)) {
-                $dilewati[] = $lewati('NISN tidak cocok dengan data e-Rapor');
+            if ($b['alasan']) {
+                $dilewati[] = $lewati($b['alasan']);
                 continue;
             }
             $isi = [];
@@ -160,18 +101,6 @@ class ImporKetidakhadiran
             }
         });
         return count($berubah);
-    }
-
-    private function tolak(string $pesan, array $rincian = []): array
-    {
-        return ['tolak' => $pesan, 'dilewati' => $rincian];
-    }
-
-    private function nisn($nilai): string
-    {
-        $nisn = trim((string) $nilai);
-        // Excel bisa menghilangkan nol di depan bila selnya diketik ulang sebagai angka.
-        return ctype_digit($nisn) ? str_pad($nisn, 10, '0', STR_PAD_LEFT) : $nisn;
     }
 
     /** null = sel kosong (atau "-"), false = tidak valid. */

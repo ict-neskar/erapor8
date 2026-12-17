@@ -1,0 +1,1 @@
+import{V as t}from"./VAlert-D_xZcSmV.js";import{o as a,f as s,e as r,t as o}from"./main-DUJwxF94.js";const p={__name:"PesanSemesterAktif",setup(i){return(n,e)=>(a(),s(t,{type:"info",variant:"tonal",class:"mb-6"},{default:r(()=>e[0]||(e[0]=[o(" Hanya bisa diakses di semester aktif ")])),_:1}))}};export{p as _};
