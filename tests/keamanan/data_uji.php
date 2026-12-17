@@ -74,5 +74,6 @@ $u = User::firstOrCreate(['email' => 'adminB@uji.test'], ['name' => 'adminB', 'p
 if (!$u->hasRole('admin', $aktif->name)) $u->addRole('admin', $aktif);
 $b = User::where('email', 'bekas@uji.test')->first();
 if (!$b->hasRole('tu', $lalu->name)) $b->addRole('tu', $lalu);
+if (!$b->hasRole('wali', $lalu->name)) $b->addRole('wali', $lalu);
 file_put_contents($argv[1], json_encode($fx));
 echo "data uji ok\n";
