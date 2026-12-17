@@ -69,15 +69,23 @@ const changeRombel = async (val) => {
   }
 }
 const urut = ref("nama") // filter urutan tabel & Excel: nama | peringkat
-const unduhLegger = () => {
-  if (form.value.rombongan_belajar_id) {
-    if (form.value.merdeka || form.value.is_ppa) {
-      // ?urut=peringkat → baris Excel ikut urutan peringkat seperti di layar
-      var url = `/downloads/leger-nilai-kurmer/${form.value.rombongan_belajar_id}/${form.value.sekolah_id}/${form.value.semester_id}?urut=${urut.value}`
-    } else {
-      var url = `/downloads/leger-nilai-rapor/${form.value.rombongan_belajar_id}`
-    }
-    window.open(url, "_blank").focus();
+const mengunduh = ref(false)
+const galatUnduh = ref(null)
+const unduhLegger = async () => {
+  if (!form.value.rombongan_belajar_id) return
+  if (!(form.value.merdeka || form.value.is_ppa)) {
+    window.open(`/downloads/leger-nilai-rapor/${form.value.rombongan_belajar_id}`, '_blank').focus()
+    return
+  }
+  mengunduh.value = true
+  galatUnduh.value = null
+  try {
+    // ?urut=peringkat → baris Excel ikut urutan peringkat seperti di layar
+    await unduhBerkas(`/downloads/leger-nilai-kurmer/${form.value.rombongan_belajar_id}/${form.value.sekolah_id}/${form.value.semester_id}?urut=${urut.value}`, 'Leger.xlsx')
+  } catch (error) {
+    galatUnduh.value = error.message
+  } finally {
+    mengunduh.value = false
   }
 }
 </script>
@@ -130,13 +138,14 @@ const unduhLegger = () => {
               <label class="v-label text-body-2 text-high-emphasis">Unduh Legger</label>
             </VCol>
             <VCol cols="12" md="9">
-              <VBtn prepend-icon="tabler-file-type-xls" @click="unduhLegger">
+              <VBtn prepend-icon="tabler-file-type-xls" :loading="mengunduh" @click="unduhLegger">
                 Unduh Legger
               </VBtn>
             </VCol>
           </VRow>
         </VCol>
       </VRow>
+      <VAlert v-if="galatUnduh" type="error" variant="tonal" class="mt-4">{{ galatUnduh }}</VAlert>
     </VCardText>
     <template v-if="loading.body">
       <VDivider />

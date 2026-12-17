@@ -54,14 +54,22 @@ const fetchData = async () => {
     loading.value.body = false;
   }
 }
-const unduhLegger = () => {
-  if (defaultForm.value.rombongan_belajar_id) {
-    if (defaultForm.value.merdeka || defaultForm.value.is_ppa) {
-      var url = `/downloads/leger-nilai-kurmer/${defaultForm.value.rombongan_belajar_id}/${defaultForm.value.sekolah_id}/${defaultForm.value.semester_id}`
-    } else {
-      var url = `/downloads/leger-nilai-rapor/${defaultForm.value.rombongan_belajar_id}`
-    }
-    window.open(url, '_blank').focus();
+const mengunduh = ref(false)
+const galatUnduh = ref(null)
+const unduhLegger = async () => {
+  if (!defaultForm.value.rombongan_belajar_id) return
+  if (!(defaultForm.value.merdeka || defaultForm.value.is_ppa)) {
+    window.open(`/downloads/leger-nilai-rapor/${defaultForm.value.rombongan_belajar_id}`, '_blank').focus()
+    return
+  }
+  mengunduh.value = true
+  galatUnduh.value = null
+  try {
+    await unduhBerkas(`/downloads/leger-nilai-kurmer/${defaultForm.value.rombongan_belajar_id}/${defaultForm.value.sekolah_id}/${defaultForm.value.semester_id}`, 'Leger.xlsx')
+  } catch (error) {
+    galatUnduh.value = error.message
+  } finally {
+    mengunduh.value = false
   }
 }
 const getNilai = (nilai, anggota_rombel_id) => {
@@ -92,11 +100,14 @@ const getRasio = (rasio) => {
     <VCardItem class="pb-4">
       <VCardTitle>Unduh Legger</VCardTitle>
       <template #append>
-        <VBtn prepend-icon="tabler-file-type-xls" @click="unduhLegger">
+        <VBtn prepend-icon="tabler-file-type-xls" :loading="mengunduh" @click="unduhLegger">
           Unduh Legger
         </VBtn>
       </template>
     </VCardItem>
+    <VCardText v-if="galatUnduh">
+      <VAlert type="error" variant="tonal">{{ galatUnduh }}</VAlert>
+    </VCardText>
     <template v-if="loading.body">
       <VDivider />
       <VCardText class="text-center">

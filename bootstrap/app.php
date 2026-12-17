@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->group('auth.apikey', [
             ApiKeyMiddleware::class,
         ]);
+        // Tamu yang membuka rute ber-auth langsung di browser diarahkan ke halaman masuk (tidak ada rute bernama 'login').
+        $middleware->redirectGuestsTo('/login');
         $middleware->remove([\Illuminate\Foundation\Http\Middleware\TrimStrings::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
