@@ -15,7 +15,6 @@ use App\Models\RombelEmpatTahun;
 use App\Models\KenaikanKelas;
 use App\Models\Pembelajaran;
 use App\Models\CatatanWali;
-use App\Models\AnggotaRombel;
 use App\Models\Semester;
 use App\Exports\TemplateKetidakhadiran;
 use App\Services\ImporKetidakhadiran;
@@ -24,14 +23,25 @@ use Illuminate\Support\Facades\DB;
 
 class WalasController extends Controller
 {
+    /** Aksi yang boleh dipanggil dari browser; nama method lain tidak bisa dijangkau lewat parameter. */
+    private const BACA = ['catatan-sikap', 'praktik-kerja-lapangan', 'ketidakhadiran', 'nilai-ekskul', 'kenaikan-kelas', 'cetak-rapor', 'unduh-legger', 'kokurikuler', 'catatan-walas'];
+    private const SIMPAN = ['catatan-sikap', 'praktik-kerja-lapangan', 'ketidakhadiran', 'kenaikan-kelas', 'kokurikuler', 'catatan-walas'];
+
     public function index(){
-        $function = str_replace('-', '_', request()->aksi);
+        $aksi = str_replace('_', '-', (string) request()->aksi); // Catatan Wali mengirim 'catatan_walas'
+        abort_unless(in_array($aksi, self::BACA, true), 404);
+        // Wali rombel matpil (jenis 16) hanya punya halaman Unduh Leger.
+        $rombel = $this->kunciKeWali($aksi === 'unduh-legger' && request()->pilihan);
+        abort_unless($rombel, 404, 'Rombongan belajar wali kelas tidak ditemukan.');
+        $function = str_replace('-', '_', $aksi);
         $data = $this->{$function}();
         return response()->json($data);
     }
     public function save(){
-        $aksi = str_replace('-', '_', request()->aksi);
-        $function = 'simpan_'.$aksi;
+        $aksi = str_replace('_', '-', (string) request()->aksi); // Catatan Wali mengirim 'catatan_walas'
+        abort_unless(in_array($aksi, self::SIMPAN, true), 404);
+        $this->kunciKeWali();
+        $function = 'simpan_'.str_replace('-', '_', $aksi);
         $data = $this->{$function}();
         return response()->json($data);
     }
@@ -46,6 +56,29 @@ class WalasController extends Controller
             $query->where('semester_id', request()->semester_id);
             $query->where('sekolah_id', request()->sekolah_id);
         })->first();
+    }
+    /**
+     * Hanya wali kelas pada periode aktif. Guru, sekolah dan semester yang dipakai query diambil dari akun & server,
+     * menimpa apa pun kiriman browser. Mengembalikan rombel wali kelas ini (null bila belum ada).
+     */
+    private function kunciKeWali(bool $pilihan = false){
+        $semester_id = $this->semesterWali($pilihan ? 'pilihan' : 'wali');
+        $this->cekSemesterHalaman($semester_id);
+        $user = request()->user();
+        abort_unless($user->guru_id && $user->sekolah_id, 403, 'Akun ini tidak terhubung dengan data guru.');
+        request()->merge([
+            'guru_id' => $user->guru_id,
+            'sekolah_id' => $user->sekolah_id,
+            'semester_id' => $semester_id,
+            'pilihan' => $pilihan ? 1 : 0,
+        ]);
+        return $this->getRombel();
+    }
+    /** Seluruh kiriman ditolak bila satu saja siswa bukan anggota rombel wali kelas ini pada semester aktif. */
+    private function pastikanSiswaWali(array $anggota_rombel_id): array{
+        $sah = $this->anggotaWali(request()->semester_id)->pluck('anggota_rombel_id')->all();
+        abort_if(count(array_diff($anggota_rombel_id, $sah)), 403, 'Ada siswa di luar rombongan belajar Anda pada semester aktif. Tidak ada data yang disimpan.');
+        return $sah;
     }
     private function catatan_sikap(){
         $budaya_kerja = BudayaKerja::with(['elemen_budaya_kerja'])->get();
@@ -73,7 +106,9 @@ class WalasController extends Controller
     }
     private function simpan_catatan_sikap(){
         $insert = 0;
-        foreach(request()->uraian_sikap as $uuid => $uraian_sikap){
+        $isian = (array) request()->uraian_sikap;
+        $this->pastikanSiswaWali(array_map(fn ($kunci) => (string) Str::of($kunci)->split('/[\s#]+/')->first(), array_keys($isian)));
+        foreach($isian as $uuid => $uraian_sikap){
             $segments = Str::of($uuid)->split('/[\s#]+/');
             $anggota_rombel_id = $segments->first();
             $budaya_kerja_id = $segments->last();
@@ -109,16 +144,12 @@ class WalasController extends Controller
     }
     private function callback_anggota_rombel($nama_dudi = NULL){
         return function($query) use ($nama_dudi){
-            if(request()->rombongan_belajar_id){
-                $query->where('rombongan_belajar_id', request()->rombongan_belajar_id);
-            } else {
-                $query->whereHas('rombongan_belajar', function($query){
-                    $query->where('semester_id', request()->semester_id);
-                    $query->where('sekolah_id', request()->sekolah_id);
-                    $query->where('guru_id', request()->guru_id);
-                    $query->where('jenis_rombel', 1);
-                });
-            }
+            $query->whereHas('rombongan_belajar', function($query){
+                $query->where('semester_id', request()->semester_id);
+                $query->where('sekolah_id', request()->sekolah_id);
+                $query->where('guru_id', request()->guru_id);
+                $query->where('jenis_rombel', 1);
+            });
             $query->with(['single_prakerin' => function($query) use ($nama_dudi){
                 if($nama_dudi){
                     $query->where('mitra_prakerin', $nama_dudi);
@@ -184,13 +215,13 @@ class WalasController extends Controller
         return $data;
     }
     public function get_data(){
-        $aksi = str_replace('-', '_', request()->data);
-        $function = 'get_'.$aksi;
-        $data = $this->{$function}();
+        abort_unless(request()->data === 'anggota-pkl', 404);
+        $this->kunciKeWali();
+        $data = $this->get_anggota_pkl();
         return response()->json($data);
     }
     private function get_anggota_pkl(){
-        $dudi = Dudi::find(request()->dudi_id);
+        $dudi = $this->dudiSekolah();
         $callback_anggota_rombel = $this->callback_anggota_rombel($dudi->nama);
         $callback_anggota_akt_pd = function($query){
             $query->whereHas('akt_pd', function($query){
@@ -206,7 +237,11 @@ class WalasController extends Controller
         ];
         return $data;
     }
-    public function simpan_praktik_kerja_lapangan(){
+    private function dudiSekolah(){
+        abort_unless(Str::isUuid((string) request()->dudi_id), 404, 'DUDI tidak ditemukan.');
+        return Dudi::where('sekolah_id', request()->sekolah_id)->findOrFail(request()->dudi_id);
+    }
+    private function simpan_praktik_kerja_lapangan(){
         $insert = 0;
         request()->validate(
             [
@@ -222,9 +257,10 @@ class WalasController extends Controller
                 'keterangan_prakerin.*.required' => 'Keterangan tidak boleh kosong!',
             ],
         );
-        $dudi = Dudi::find(request()->dudi_id);
+        $dudi = $this->dudiSekolah();
+        $sah = $this->pastikanSiswaWali(array_keys((array) request()->lokasi_prakerin));
         $anggota_id = [];
-        foreach(request()->lokasi_prakerin as $anggota_rombel_id => $lokasi_prakerin){
+        foreach((array) request()->lokasi_prakerin as $anggota_rombel_id => $lokasi_prakerin){
             if(isset(request()->lama_prakerin[$anggota_rombel_id]) && isset(request()->lama_prakerin[$anggota_rombel_id]) && isset(request()->keterangan_prakerin[$anggota_rombel_id])){
                 $anggota_id[] = $anggota_rombel_id;
                 $insert++;
@@ -244,7 +280,9 @@ class WalasController extends Controller
                 );
             }
         }
-        Prakerin::where(function($query) use ($dudi, $anggota_id){
+        // Yang dibuang hanya milik siswa rombel ini; satu DUDI dipakai banyak rombel.
+        Prakerin::where(function($query) use ($dudi, $anggota_id, $sah){
+            $query->whereIn('anggota_rombel_id', $sah);
             $query->where('sekolah_id', request()->sekolah_id);
             $query->where('mitra_prakerin', $dudi->nama);
             $query->whereNotIn('anggota_rombel_id', $anggota_id);
@@ -280,8 +318,8 @@ class WalasController extends Controller
         return $data;
     }
     /** Semester aktif bila akun ini wali kelas di periode aktif; selain itu permintaan ditolak. */
-    private function semesterWali(): string{
-        abort_unless($this->punyaRolePeriodeAktif('wali'), 403, 'Hanya wali kelas pada periode aktif yang boleh mengelola ketidakhadiran.');
+    private function semesterWali(string $role = 'wali'): string{
+        abort_unless($this->punyaRolePeriodeAktif($role), 403, 'Hanya wali kelas pada periode aktif yang boleh membuka dan mengisi data ini.');
         return Semester::where('periode_aktif', 1)->value('semester_id');
     }
     private function anggotaWali(string $semester_id){
@@ -289,7 +327,7 @@ class WalasController extends Controller
         return app(ImporKetidakhadiran::class)->anggota($user->guru_id, $user->sekolah_id, $semester_id);
     }
     private function cekSemesterHalaman(string $semester_id): void{
-        abort_if(request()->semester_id && request()->semester_id !== $semester_id, 422, 'Template dan impor hanya untuk semester aktif. Masuk ulang dengan memilih semester aktif.');
+        abort_if(request()->semester_id && request()->semester_id !== $semester_id, 422, 'Data wali kelas hanya untuk semester aktif. Masuk ulang dengan memilih semester aktif.');
     }
     public function template_ketidakhadiran(){
         $semester_id = $this->semesterWali();
@@ -346,7 +384,7 @@ class WalasController extends Controller
         }
         return response()->json($hasil);
     }
-    public function simpan_ketidakhadiran(){
+    private function simpan_ketidakhadiran(){
         $semester_id = $this->semesterWali();
         // Isian harus bilangan bulat 0-366. Dulu teks apa pun dikirim ke kolom integer → SQL error 500 (mis. "33E0").
         // Angka seperti "33E0"/"5.0" dibulatkan; selain angka ditolak SEBELUM ada yang disimpan.
@@ -505,9 +543,12 @@ class WalasController extends Controller
         ];
         return $data;
     }
-    public function simpan_kenaikan_kelas(){
+    private function simpan_kenaikan_kelas(){
         $insert = 0;
-        foreach(array_filter(request()->status) as $anggota_rombel_id => $status){
+        $isian = array_filter((array) request()->status);
+        $this->pastikanSiswaWali(array_keys($isian));
+        $rombel = $this->getRombel();
+        foreach($isian as $anggota_rombel_id => $status){
             $insert++;
             KenaikanKelas::updateOrCreate(
                 [
@@ -515,9 +556,9 @@ class WalasController extends Controller
                 ],
                 [
                     'sekolah_id' => request()->sekolah_id,
-                    'rombongan_belajar_id' => request()->rombongan_belajar_id[$anggota_rombel_id] ?? request()->id_rombel,
+                    'rombongan_belajar_id' => $rombel->rombongan_belajar_id,
                     'status' => $status,
-                    'nama_kelas' => request()->nama_kelas[$anggota_rombel_id],
+                    'nama_kelas' => request()->nama_kelas[$anggota_rombel_id] ?? null,
                     'last_sync' => now(),
                 ]
             );
@@ -642,7 +683,7 @@ class WalasController extends Controller
     }
     /**
      * Simpan Catatan Wali Kelas / Kokurikuler (halaman biasa maupun "Isi Massal").
-     * Hanya anggota rombel milik wali kelas ini yang diproses; isian kosong = catatan siswa itu dihapus
+     * Siswa di luar rombel wali kelas ini menolak seluruh kiriman; isian kosong = catatan siswa itu dihapus
      * (dulu isian kosong dilewati sehingga catatan lama tidak bisa dikosongkan).
      */
     private function simpanCatatanWali(string $jenis): array
@@ -652,10 +693,7 @@ class WalasController extends Controller
             return ['color' => 'error', 'title' => 'Gagal!', 'text' => 'Rombongan belajar wali kelas tidak ditemukan.'];
         }
         $isian = collect(request()->uraian_deskripsi ?? [])->map(fn ($teks) => trim((string) $teks));
-        $sah = AnggotaRombel::where('rombongan_belajar_id', $rombel->rombongan_belajar_id)
-            ->whereIn('anggota_rombel_id', $isian->keys()->all())
-            ->pluck('anggota_rombel_id')->all();
-        $isian = $isian->only($sah);
+        $this->pastikanSiswaWali($isian->keys()->all());
         $terisi = $isian->filter(fn ($teks) => $teks !== '');
         $kosong = $isian->filter(fn ($teks) => $teks === '')->keys()->all();
         $dihapus = DB::transaction(function () use ($terisi, $kosong, $jenis) {

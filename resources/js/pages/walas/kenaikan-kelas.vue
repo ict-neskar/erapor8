@@ -38,6 +38,7 @@ const notif = ref({
   title: null,
   text: null,
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -51,6 +52,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     arrayData.value.siswa = getData.data_siswa
     arrayData.value.options = getData.options
@@ -129,51 +134,56 @@ const changeStatus = async (status, anggota_rombel_id, rombongan_belajar_id) => 
 }
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Kenaikan Kelas</VCardTitle>
-    </VCardItem>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <VForm @submit.prevent="onSubmit">
-        <VTable v-if="arrayData.siswa.length">
-          <thead>
-            <tr>
-              <th class="text-center">Nama Peserta Didik</th>
-              <th class="text-center">Status Kenaikan</th>
-              <th class="text-center">Kelas Tujuan</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in arrayData.siswa">
-              <td>
-                <ProfileSiswa :item="item" />
-              </td>
-              <td>
-                <AppAutocomplete id="rombongan_belajar_id" v-model="form.status[item.anggota_rombel.anggota_rombel_id]"
-                  placeholder="== Pilih Status Kenaikan ==" :items="arrayData.options" clearable clear-icon="tabler-x"
-                  @update:model-value="changeStatus(form.status[item.anggota_rombel.anggota_rombel_id], item.anggota_rombel.anggota_rombel_id, item.anggota_rombel.rombongan_belajar_id)" />
-              </td>
-              <td>
-                <AppTextField v-model="form.nama_kelas[item.anggota_rombel.anggota_rombel_id]" />
-              </td>
-            </tr>
-          </tbody>
-        </VTable>
-        <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
-          <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
-            Simpan
-          </VBtn>
-        </VCardText>
-      </VForm>
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Kenaikan Kelas</VCardTitle>
+        </VCardItem>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <VForm @submit.prevent="onSubmit">
+            <VTable v-if="arrayData.siswa.length">
+              <thead>
+                <tr>
+                  <th class="text-center">Nama Peserta Didik</th>
+                  <th class="text-center">Status Kenaikan</th>
+                  <th class="text-center">Kelas Tujuan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in arrayData.siswa">
+                  <td>
+                    <ProfileSiswa :item="item" />
+                  </td>
+                  <td>
+                    <AppAutocomplete id="rombongan_belajar_id" v-model="form.status[item.anggota_rombel.anggota_rombel_id]"
+                      placeholder="== Pilih Status Kenaikan ==" :items="arrayData.options" clearable clear-icon="tabler-x"
+                      @update:model-value="changeStatus(form.status[item.anggota_rombel.anggota_rombel_id], item.anggota_rombel.anggota_rombel_id, item.anggota_rombel.rombongan_belajar_id)" />
+                  </td>
+                  <td>
+                    <AppTextField v-model="form.nama_kelas[item.anggota_rombel.anggota_rombel_id]" />
+                  </td>
+                </tr>
+              </tbody>
+            </VTable>
+            <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
+              <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
+                Simpan
+              </VBtn>
+            </VCardText>
+          </VForm>
+        </template>
+        <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
+          confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
+          :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
+      </VCard>
     </template>
-    <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
-      confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
-      :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
-  </VCard>
+  </div>
 </template>

@@ -173,18 +173,33 @@ class DownloadController extends Controller
 		}
 	}
 	public function unduh_leger_nilai_kurmer(){
-        $rombongan_belajar = RombonganBelajar::find(request()->route('rombongan_belajar_id'));
+		// Sekolah dan semester diambil dari rombel di sekolah akun ini; sekolah_id & semester_id di URL tidak dipakai.
+		$rombongan_belajar = $this->rombelLeger((string) request()->route('rombongan_belajar_id'));
 		$merdeka = merdeka($rombongan_belajar->kurikulum->nama_kurikulum);
 		$nama_file = 'Leger Nilai Akhir Kelas ' . $rombongan_belajar->nama;
 		$nama_file = clean($nama_file);
 		$nama_file = $nama_file . '.xlsx';
 		return (new LeggerNilaiKurmerExport)->query([
 			'rombongan_belajar' => $rombongan_belajar, 
-			'rombongan_belajar_id' => request()->route('rombongan_belajar_id'), 
+			'rombongan_belajar_id' => $rombongan_belajar->rombongan_belajar_id, 
 			'merdeka' => $merdeka,
-			'sekolah_id' => request()->route('sekolah_id'),
-			'semester_id' => request()->route('semester_id'),
+			'sekolah_id' => $rombongan_belajar->sekolah_id,
+			'semester_id' => $rombongan_belajar->semester_id,
 			'urut' => request()->query('urut') === 'peringkat' ? 'peringkat' : 'nama', // urutan baris: nama (bawaan) | peringkat
 		])->download($nama_file);
     }
+	/**
+	 * Rombel yang boleh diunduh legernya: Administrator & Waka Kurikulum untuk semua rombel sekolahnya;
+	 * wali kelas (matpil: role "pilihan") hanya rombelnya sendiri pada semester aktif.
+	 */
+	private function rombelLeger(string $rombongan_belajar_id): RombonganBelajar{
+		$user = request()->user();
+		abort_unless(Str::isUuid($rombongan_belajar_id) && $user->sekolah_id, 404, 'Rombongan belajar tidak ditemukan.');
+		$rombel = RombonganBelajar::where('sekolah_id', $user->sekolah_id)->findOrFail($rombongan_belajar_id);
+		$wali = $user->guru_id && $rombel->guru_id === $user->guru_id
+			&& $rombel->semester_id === Semester::where('periode_aktif', 1)->value('semester_id')
+			&& $this->punyaRolePeriodeAktif($rombel->jenis_rombel == 16 ? 'pilihan' : 'wali');
+		abort_unless($wali || $this->punyaRolePeriodeAktif(['admin', 'waka']), 403, 'Leger hanya untuk Administrator, Waka Kurikulum, dan wali rombel ini.');
+		return $rombel;
+	}
 }

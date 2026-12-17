@@ -81,7 +81,7 @@ PYTHONPATH="$D" "$PYTHON" "$D/cek_server.py" "$FX" || exit 1
 
 AREA="backup foto_cover pd rombel ttd setting prakerin dashboard"
 NILAI="status_penilaian kunci_rombel generate_nilai detil_penilaian"
-PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran tu cetak}"
+PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran walas leger tu cetak}"
 for n in $PILIH; do
   case "$n" in
     periode) jalan periode uji_periode.py ;;
@@ -89,6 +89,8 @@ for n in $PILIH; do
     akun)    jalan akun uji_akun.py ;;
     tu)      jalan tu uji_tu.py ;;
     ketidakhadiran) jalan ketidakhadiran uji_ketidakhadiran.py ;;
+    walas)   jalan walas uji_walas.py ;;
+    leger)   jalan leger uji_leger.py ;;
     ui)  # opsional: butuh "npm install" di tests/keamanan/ui; hasilnya dibaca manual
       pulih; echo "== tampilan per role (ui)"; node "$D/ui/ui.js" || GAGAL=1 ;;
     cetak)

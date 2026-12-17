@@ -28,6 +28,7 @@ const arrayData = ref({
   siswa: [],
   pembelajaran: [],
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -42,6 +43,10 @@ const fetchData = async () => {
         pilihan: 0,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     defaultForm.value.rombongan_belajar_id = getData.rombel.rombongan_belajar_id
     defaultForm.value.merdeka = getData.merdeka
@@ -55,37 +60,53 @@ const fetchData = async () => {
   }
 }
 const urut = ref("nama") // filter urutan tabel & Excel: nama | peringkat
-const unduhLegger = () => {
-  if (defaultForm.value.rombongan_belajar_id) {
-    if (defaultForm.value.merdeka || defaultForm.value.is_ppa) {
-      // ?urut=peringkat → baris Excel ikut urutan peringkat seperti di layar
-      var url = `/downloads/leger-nilai-kurmer/${defaultForm.value.rombongan_belajar_id}/${defaultForm.value.sekolah_id}/${defaultForm.value.semester_id}?urut=${urut.value}`
-    } else {
-      var url = `/downloads/leger-nilai-rapor/${defaultForm.value.rombongan_belajar_id}`
-    }
-    window.open(url, "_blank").focus();
+const mengunduh = ref(false)
+const galatUnduh = ref(null)
+const unduhLegger = async () => {
+  if (!defaultForm.value.rombongan_belajar_id) return
+  if (!(defaultForm.value.merdeka || defaultForm.value.is_ppa)) {
+    window.open(`/downloads/leger-nilai-rapor/${defaultForm.value.rombongan_belajar_id}`, '_blank').focus()
+    return
+  }
+  mengunduh.value = true
+  galatUnduh.value = null
+  try {
+    // ?urut=peringkat → baris Excel ikut urutan peringkat seperti di layar
+    await unduhBerkas(`/downloads/leger-nilai-kurmer/${defaultForm.value.rombongan_belajar_id}/${defaultForm.value.sekolah_id}/${defaultForm.value.semester_id}?urut=${urut.value}`, 'Leger.xlsx')
+  } catch (error) {
+    galatUnduh.value = error.message
+  } finally {
+    mengunduh.value = false
   }
 }
 </script>
 <template>
-  <VCard class="mb-6">
-    <VCardItem class="pb-4">
-      <VCardTitle>Unduh Legger</VCardTitle>
-      <template #append>
-        <VBtn prepend-icon="tabler-file-type-xls" @click="unduhLegger">
-          Unduh Legger
-        </VBtn>
-      </template>
-    </VCardItem>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <LeggerTabel v-if="arrayData.siswa.length" :siswa="arrayData.siswa" :pembelajaran="arrayData.pembelajaran"
-        :merdeka="!!defaultForm.merdeka" :is-ppa="!!defaultForm.is_ppa" v-model:urut="urut" />
+      <VCard class="mb-6">
+        <VCardItem class="pb-4">
+          <VCardTitle>Unduh Legger</VCardTitle>
+          <template #append>
+            <VBtn prepend-icon="tabler-file-type-xls" :loading="mengunduh" @click="unduhLegger">
+              Unduh Legger
+            </VBtn>
+          </template>
+        </VCardItem>
+        <VCardText v-if="galatUnduh">
+          <VAlert type="error" variant="tonal">{{ galatUnduh }}</VAlert>
+        </VCardText>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <LeggerTabel v-if="arrayData.siswa.length" :siswa="arrayData.siswa" :pembelajaran="arrayData.pembelajaran"
+            :merdeka="!!defaultForm.merdeka" :is-ppa="!!defaultForm.is_ppa" v-model:urut="urut" />
+        </template>
+      </VCard>
     </template>
-  </VCard>
+  </div>
 </template>

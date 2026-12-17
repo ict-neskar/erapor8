@@ -35,6 +35,7 @@ const notif = ref({
 const errors = ref({
   dudi_id: null,
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -48,6 +49,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     arrayData.value.siswa = getData.data_siswa
   } catch (error) {
@@ -70,45 +75,50 @@ const nilaiEkskul = (val) => {
 }
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Nilai Ekstrakurikuler</VCardTitle>
-    </VCardItem>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <VTable>
-        <thead>
-          <tr>
-            <th class="text-center">Nama Peserta Didik</th>
-            <th class="text-center">Nama Eskul</th>
-            <th class="text-center">Pembina</th>
-            <th class="text-center">Predikat</th>
-            <th class="text-center">Deskripsi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <template v-for="item in arrayData.siswa">
-            <tr>
-              <td :rowspan="item.anggota_rombel.anggota_ekskul.length + 1" class="border-right">
-                <ProfileSiswa :item="item" />
-              </td>
-            </tr>
-            <template v-for="anggota_ekskul in item.anggota_rombel.anggota_ekskul">
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Nilai Ekstrakurikuler</VCardTitle>
+        </VCardItem>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <VTable>
+            <thead>
               <tr>
-                <td>{{ anggota_ekskul.rombongan_belajar.kelas_ekskul.nama_ekskul }}</td>
-                <td>{{ anggota_ekskul.rombongan_belajar.kelas_ekskul.guru.nama_lengkap }}</td>
-                <td>{{ nilaiEkskul(anggota_ekskul.single_nilai_ekstrakurikuler?.nilai) }}</td>
-                <td>{{ anggota_ekskul.single_nilai_ekstrakurikuler?.deskripsi_ekskul }}</td>
+                <th class="text-center">Nama Peserta Didik</th>
+                <th class="text-center">Nama Eskul</th>
+                <th class="text-center">Pembina</th>
+                <th class="text-center">Predikat</th>
+                <th class="text-center">Deskripsi</th>
               </tr>
-            </template>
-          </template>
-        </tbody>
-      </VTable>
+            </thead>
+            <tbody>
+              <template v-for="item in arrayData.siswa">
+                <tr>
+                  <td :rowspan="item.anggota_rombel.anggota_ekskul.length + 1" class="border-right">
+                    <ProfileSiswa :item="item" />
+                  </td>
+                </tr>
+                <template v-for="anggota_ekskul in item.anggota_rombel.anggota_ekskul">
+                  <tr>
+                    <td>{{ anggota_ekskul.rombongan_belajar.kelas_ekskul.nama_ekskul }}</td>
+                    <td>{{ anggota_ekskul.rombongan_belajar.kelas_ekskul.guru.nama_lengkap }}</td>
+                    <td>{{ nilaiEkskul(anggota_ekskul.single_nilai_ekstrakurikuler?.nilai) }}</td>
+                    <td>{{ anggota_ekskul.single_nilai_ekstrakurikuler?.deskripsi_ekskul }}</td>
+                  </tr>
+                </template>
+              </template>
+            </tbody>
+          </VTable>
+        </template>
+      </VCard>
     </template>
-  </VCard>
+  </div>
 </template>

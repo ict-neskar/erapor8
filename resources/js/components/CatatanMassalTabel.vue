@@ -35,6 +35,7 @@ const notif = ref({ color: '', title: '', text: '' })
 const idSiswa = item => item.anggota_rombel.anggota_rombel_id
 const bersih = teks => (teks ?? '').trim()
 
+const semesterLain = ref(false)
 const muat = async () => {
   loading.value.body = true
   try {
@@ -50,6 +51,10 @@ const muat = async () => {
     isian.value = { ...peta }
     terpilih.value = []
   } catch (error) {
+    if (error.status === 422) {
+      semesterLain.value = true
+      return
+    }
     tampilkan({ color: 'error', title: 'Gagal!', text: 'Data siswa tidak dapat dimuat.' })
   } finally {
     loading.value.body = false
@@ -178,140 +183,145 @@ onBeforeRouteLeave(() => {
 </script>
 
 <template>
-  <VCard class="overflow-visible">
-    <VCardItem class="pb-4">
-      <VCardTitle>{{ judul }}</VCardTitle>
-      <VCardSubtitle v-if="!loading.body && siswa.length">
-        {{ rombel?.nama }} · {{ jumlahTerisi }} dari {{ siswa.length }} siswa sudah terisi
-      </VCardSubtitle>
-    </VCardItem>
-    <VDivider />
-
-    <VCardText v-if="loading.body" class="text-center">
-      <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-    </VCardText>
-
-    <VCardText v-else-if="!isNewPpa">
-      <VAlert color="error" class="text-center my-4" variant="tonal">
-        <h2 class="mt-4 mb-4">Fitur ditutup!</h2>
-        <p>Fitur {{ judul }} hanya untuk <strong>PPA Revisi</strong></p>
-      </VAlert>
-    </VCardText>
-
-    <VCardText v-else-if="!siswa.length">
-      <VAlert type="info" variant="tonal">Belum ada siswa di rombel wali kelas Anda.</VAlert>
-    </VCardText>
-
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <!-- Isi massal -->
-      <VCardText>
-        <div class="massal pa-4 rounded">
-          <div class="d-flex align-center gap-2 mb-1">
-            <VIcon icon="tabler-users-group" color="primary" />
-            <h6 class="text-h6">Isi Massal</h6>
-          </div>
-          <p class="text-body-2 mb-3">
-            Centang siswa di tabel, tulis satu catatan, lalu terapkan. Tulisan <code>{nama}</code> otomatis diganti
-            nama depan tiap siswa.
-          </p>
-          <AppTextarea ref="refTeksMassal" v-model="teksMassal" rows="3" auto-grow
-            placeholder="Contoh: {nama} aktif dan bertanggung jawab dalam kegiatan kelompok. Pertahankan semangatmu!" />
-          <div v-if="teksMassal?.includes('{nama}')" class="text-caption text-medium-emphasis mt-1">
-            Contoh hasil: <em>{{ pratinjauMassal }}</em>
-          </div>
-          <div class="d-flex flex-wrap align-center gap-2 mt-3">
-            <VBtn size="small" variant="tonal" color="secondary" class="text-none" prepend-icon="tabler-user-plus" @click="sisipkanNama">
-              Sisipkan {nama}
-            </VBtn>
-            <VSpacer />
-            <VBtn size="small" variant="text" color="error" prepend-icon="tabler-eraser" :disabled="!terpilih.length"
-              @click="kosongkanTerpilih">
-              Kosongkan terpilih
-            </VBtn>
-            <VBtn size="small" color="primary" class="text-none" prepend-icon="tabler-copy-check"
-              :disabled="!terpilih.length || !teksMassal?.trim()" @click="terapkan">
-              Terapkan ke {{ terpilih.length }} siswa terpilih
-            </VBtn>
-          </div>
-        </div>
-      </VCardText>
+      <VCard class="overflow-visible">
+        <VCardItem class="pb-4">
+          <VCardTitle>{{ judul }}</VCardTitle>
+          <VCardSubtitle v-if="!loading.body && siswa.length">
+            {{ rombel?.nama }} · {{ jumlahTerisi }} dari {{ siswa.length }} siswa sudah terisi
+          </VCardSubtitle>
+        </VCardItem>
+        <VDivider />
 
-      <!-- Pilihan cepat -->
-      <VCardText class="d-flex flex-wrap align-center gap-2 pt-0">
-        <span class="text-body-2 me-1">Pilih:</span>
-        <VBtn size="small" variant="outlined" @click="pilihSemua">Semua</VBtn>
-        <VBtn size="small" variant="outlined" @click="pilihKosong">Yang masih kosong</VBtn>
-        <VBtn size="small" variant="text" :disabled="!terpilih.length" @click="batalPilih">Batal pilih</VBtn>
-        <VSpacer />
-        <VChip v-if="terpilih.length" size="small" color="primary" variant="tonal">
-          {{ terpilih.length }} siswa dipilih
-        </VChip>
-      </VCardText>
-
-      <VTable class="tabel-catatan">
-        <thead>
-          <tr>
-            <th class="kolom-centang">
-              <VCheckbox :model-value="semuaTerpilih" :indeterminate="sebagianTerpilih" hide-details density="compact"
-                @update:model-value="togelSemua" />
-            </th>
-            <th style="width: 32%">Nama Peserta Didik</th>
-            <th>{{ jenis === 'kokurikuler' ? 'Deskripsi Kokurikuler' : 'Catatan Wali Kelas' }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in siswa" :key="idSiswa(item)"
-            :class="{ 'baris-terpilih': terpilih.includes(idSiswa(item)) }">
-            <td class="kolom-centang">
-              <VCheckbox v-model="terpilih" :value="idSiswa(item)" hide-details density="compact" />
-            </td>
-            <td>
-              <ProfileSiswa :item="item" />
-            </td>
-            <td class="py-3">
-              <AppTextarea v-model="isian[idSiswa(item)]" rows="2" auto-grow hide-details />
-              <div v-if="berubah(idSiswa(item))" class="text-caption text-warning mt-1">
-                <VIcon icon="tabler-point-filled" size="14" /> belum disimpan
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </VTable>
-
-      <!-- Bilah simpan menempel di bawah -->
-      <div class="bilah-simpan d-flex flex-wrap align-center gap-3 px-6 py-3">
-        <span v-if="jumlahBerubah" class="text-body-2 text-warning font-weight-medium">
-          <VIcon icon="tabler-alert-circle" size="18" /> {{ jumlahBerubah }} perubahan belum disimpan
-        </span>
-        <span v-else class="text-body-2 text-medium-emphasis">Semua catatan sudah tersimpan</span>
-        <VSpacer />
-        <VBtn variant="text" color="secondary" :disabled="!jumlahBerubah || loading.simpan" @click="batalkanPerubahan">
-          Batalkan perubahan
-        </VBtn>
-        <VBtn prepend-icon="tabler-device-floppy" :loading="loading.simpan" :disabled="!jumlahBerubah || loading.simpan"
-          @click="simpan">
-          Simpan
-        </VBtn>
-      </div>
-    </template>
-
-    <VDialog v-model="dialogTimpa.tampil" max-width="460">
-      <VCard title="Sebagian siswa sudah punya catatan">
-        <VCardText>
-          <strong>{{ dialogTimpa.terisi }}</strong> dari {{ terpilih.length }} siswa terpilih sudah memiliki catatan.
-          Timpa catatan mereka, atau isi siswa yang masih kosong saja?
+        <VCardText v-if="loading.body" class="text-center">
+          <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
         </VCardText>
-        <VCardActions class="flex-wrap">
-          <VBtn variant="text" @click="dialogTimpa.tampil = false">Batal</VBtn>
-          <VSpacer />
-          <VBtn variant="tonal" color="primary" @click="terapkanDenganPilihan(false)">Hanya yang kosong</VBtn>
-          <VBtn variant="elevated" color="warning" @click="terapkanDenganPilihan(true)">Timpa semua</VBtn>
-        </VCardActions>
+
+        <VCardText v-else-if="!isNewPpa">
+          <VAlert color="error" class="text-center my-4" variant="tonal">
+            <h2 class="mt-4 mb-4">Fitur ditutup!</h2>
+            <p>Fitur {{ judul }} hanya untuk <strong>PPA Revisi</strong></p>
+          </VAlert>
+        </VCardText>
+
+        <VCardText v-else-if="!siswa.length">
+          <VAlert type="info" variant="tonal">Belum ada siswa di rombel wali kelas Anda.</VAlert>
+        </VCardText>
+
+        <template v-else>
+          <!-- Isi massal -->
+          <VCardText>
+            <div class="massal pa-4 rounded">
+              <div class="d-flex align-center gap-2 mb-1">
+                <VIcon icon="tabler-users-group" color="primary" />
+                <h6 class="text-h6">Isi Massal</h6>
+              </div>
+              <p class="text-body-2 mb-3">
+                Centang siswa di tabel, tulis satu catatan, lalu terapkan. Tulisan <code>{nama}</code> otomatis diganti
+                nama depan tiap siswa.
+              </p>
+              <AppTextarea ref="refTeksMassal" v-model="teksMassal" rows="3" auto-grow
+                placeholder="Contoh: {nama} aktif dan bertanggung jawab dalam kegiatan kelompok. Pertahankan semangatmu!" />
+              <div v-if="teksMassal?.includes('{nama}')" class="text-caption text-medium-emphasis mt-1">
+                Contoh hasil: <em>{{ pratinjauMassal }}</em>
+              </div>
+              <div class="d-flex flex-wrap align-center gap-2 mt-3">
+                <VBtn size="small" variant="tonal" color="secondary" class="text-none" prepend-icon="tabler-user-plus" @click="sisipkanNama">
+                  Sisipkan {nama}
+                </VBtn>
+                <VSpacer />
+                <VBtn size="small" variant="text" color="error" prepend-icon="tabler-eraser" :disabled="!terpilih.length"
+                  @click="kosongkanTerpilih">
+                  Kosongkan terpilih
+                </VBtn>
+                <VBtn size="small" color="primary" class="text-none" prepend-icon="tabler-copy-check"
+                  :disabled="!terpilih.length || !teksMassal?.trim()" @click="terapkan">
+                  Terapkan ke {{ terpilih.length }} siswa terpilih
+                </VBtn>
+              </div>
+            </div>
+          </VCardText>
+
+          <!-- Pilihan cepat -->
+          <VCardText class="d-flex flex-wrap align-center gap-2 pt-0">
+            <span class="text-body-2 me-1">Pilih:</span>
+            <VBtn size="small" variant="outlined" @click="pilihSemua">Semua</VBtn>
+            <VBtn size="small" variant="outlined" @click="pilihKosong">Yang masih kosong</VBtn>
+            <VBtn size="small" variant="text" :disabled="!terpilih.length" @click="batalPilih">Batal pilih</VBtn>
+            <VSpacer />
+            <VChip v-if="terpilih.length" size="small" color="primary" variant="tonal">
+              {{ terpilih.length }} siswa dipilih
+            </VChip>
+          </VCardText>
+
+          <VTable class="tabel-catatan">
+            <thead>
+              <tr>
+                <th class="kolom-centang">
+                  <VCheckbox :model-value="semuaTerpilih" :indeterminate="sebagianTerpilih" hide-details density="compact"
+                    @update:model-value="togelSemua" />
+                </th>
+                <th style="width: 32%">Nama Peserta Didik</th>
+                <th>{{ jenis === 'kokurikuler' ? 'Deskripsi Kokurikuler' : 'Catatan Wali Kelas' }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in siswa" :key="idSiswa(item)"
+                :class="{ 'baris-terpilih': terpilih.includes(idSiswa(item)) }">
+                <td class="kolom-centang">
+                  <VCheckbox v-model="terpilih" :value="idSiswa(item)" hide-details density="compact" />
+                </td>
+                <td>
+                  <ProfileSiswa :item="item" />
+                </td>
+                <td class="py-3">
+                  <AppTextarea v-model="isian[idSiswa(item)]" rows="2" auto-grow hide-details />
+                  <div v-if="berubah(idSiswa(item))" class="text-caption text-warning mt-1">
+                    <VIcon icon="tabler-point-filled" size="14" /> belum disimpan
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </VTable>
+
+          <!-- Bilah simpan menempel di bawah -->
+          <div class="bilah-simpan d-flex flex-wrap align-center gap-3 px-6 py-3">
+            <span v-if="jumlahBerubah" class="text-body-2 text-warning font-weight-medium">
+              <VIcon icon="tabler-alert-circle" size="18" /> {{ jumlahBerubah }} perubahan belum disimpan
+            </span>
+            <span v-else class="text-body-2 text-medium-emphasis">Semua catatan sudah tersimpan</span>
+            <VSpacer />
+            <VBtn variant="text" color="secondary" :disabled="!jumlahBerubah || loading.simpan" @click="batalkanPerubahan">
+              Batalkan perubahan
+            </VBtn>
+            <VBtn prepend-icon="tabler-device-floppy" :loading="loading.simpan" :disabled="!jumlahBerubah || loading.simpan"
+              @click="simpan">
+              Simpan
+            </VBtn>
+          </div>
+        </template>
+
+        <VDialog v-model="dialogTimpa.tampil" max-width="460">
+          <VCard title="Sebagian siswa sudah punya catatan">
+            <VCardText>
+              <strong>{{ dialogTimpa.terisi }}</strong> dari {{ terpilih.length }} siswa terpilih sudah memiliki catatan.
+              Timpa catatan mereka, atau isi siswa yang masih kosong saja?
+            </VCardText>
+            <VCardActions class="flex-wrap">
+              <VBtn variant="text" @click="dialogTimpa.tampil = false">Batal</VBtn>
+              <VSpacer />
+              <VBtn variant="tonal" color="primary" @click="terapkanDenganPilihan(false)">Hanya yang kosong</VBtn>
+              <VBtn variant="elevated" color="warning" @click="terapkanDenganPilihan(true)">Timpa semua</VBtn>
+            </VCardActions>
+          </VCard>
+        </VDialog>
+        <AlertDialog v-model:isDialogVisible="notifTampil" :confirm-color="notif.color" :confirm-title="notif.title"
+          :confirm-msg="notif.text" />
       </VCard>
-    </VDialog>
-    <AlertDialog v-model:isDialogVisible="notifTampil" :confirm-color="notif.color" :confirm-title="notif.title"
-      :confirm-msg="notif.text" />
-  </VCard>
+    </template>
+  </div>
 </template>
 
 <style scoped>

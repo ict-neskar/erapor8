@@ -34,6 +34,7 @@ const notif = ref({
   title: null,
   text: null,
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loadingBody.value = true;
   try {
@@ -47,6 +48,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     form.value.merdeka = getData.merdeka
     arrayData.value.siswa = getData.data_siswa
@@ -84,63 +89,68 @@ const onSubmit = async () => {
 }
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Catatan Sikap</VCardTitle>
-    </VCardItem>
-    <VDivider />
-    <template v-if="loadingBody">
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <VCardText v-if="form.merdeka">
-        <VAlert color="error" class="text-center my-4" variant="tonal">
-          <h2 class="mt-4 mb-4">Fitur ditutup!</h2>
-          <p>Fitur Catatan Sikap hanya untuk <strong>Kurikulum 2013</strong></p>
-        </VAlert>
-      </VCardText>
-      <template v-else>
-        <VForm @submit.prevent="onSubmit">
-          <VTable>
-            <thead>
-              <tr>
-                <th>Nama Peserta Didik</th>
-                <th>Catatan Sikap dari Guru</th>
-              </tr>
-            </thead>
-            <tbody>
-              <template v-for="siswa in arrayData.siswa">
-                <tr>
-                  <td rowspan="2">
-                    <ProfileSiswa :item="siswa" />
-                  </td>
-                  <td class="px-0 py-0" style="padding-inline-end:0px !important;"
-                    v-if="siswa.anggota_rombel.nilai_budaya_kerja_guru.length">
-                    <TableCatatanGuru :siswa="siswa" />
-                  </td>
-                  <td v-else>Tidak ada catatan sikap dari guru</td>
-                </tr>
-                <tr>
-                  <td class="px-0 py-0" style="padding-inline-end:0px !important; padding-inline-start: 0px !important">
-                    <h2 class="text-center">Catatan Sikap Wali Kelas</h2>
-                    <TableCatatanWalas :arrayData="arrayData" :form="form" :siswa="siswa" />
-                  </td>
-                </tr>
-              </template>
-            </tbody>
-          </VTable>
-          <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible">
-            <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
-              Simpan
-            </VBtn>
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Catatan Sikap</VCardTitle>
+        </VCardItem>
+        <VDivider />
+        <template v-if="loadingBody">
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
           </VCardText>
-        </VForm>
-      </template>
+        </template>
+        <template v-else>
+          <VCardText v-if="form.merdeka">
+            <VAlert color="error" class="text-center my-4" variant="tonal">
+              <h2 class="mt-4 mb-4">Fitur ditutup!</h2>
+              <p>Fitur Catatan Sikap hanya untuk <strong>Kurikulum 2013</strong></p>
+            </VAlert>
+          </VCardText>
+          <template v-else>
+            <VForm @submit.prevent="onSubmit">
+              <VTable>
+                <thead>
+                  <tr>
+                    <th>Nama Peserta Didik</th>
+                    <th>Catatan Sikap dari Guru</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template v-for="siswa in arrayData.siswa">
+                    <tr>
+                      <td rowspan="2">
+                        <ProfileSiswa :item="siswa" />
+                      </td>
+                      <td class="px-0 py-0" style="padding-inline-end:0px !important;"
+                        v-if="siswa.anggota_rombel.nilai_budaya_kerja_guru.length">
+                        <TableCatatanGuru :siswa="siswa" />
+                      </td>
+                      <td v-else>Tidak ada catatan sikap dari guru</td>
+                    </tr>
+                    <tr>
+                      <td class="px-0 py-0" style="padding-inline-end:0px !important; padding-inline-start: 0px !important">
+                        <h2 class="text-center">Catatan Sikap Wali Kelas</h2>
+                        <TableCatatanWalas :arrayData="arrayData" :form="form" :siswa="siswa" />
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </VTable>
+              <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible">
+                <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
+                  Simpan
+                </VBtn>
+              </VCardText>
+            </VForm>
+          </template>
+        </template>
+        <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
+          confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
+          :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
+      </VCard>
     </template>
-    <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
-      confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
-      :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
-  </VCard>
+  </div>
 </template>
