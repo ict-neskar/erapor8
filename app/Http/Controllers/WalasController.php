@@ -16,6 +16,10 @@ use App\Models\KenaikanKelas;
 use App\Models\Pembelajaran;
 use App\Models\CatatanWali;
 use App\Models\AnggotaRombel;
+use App\Models\Semester;
+use App\Exports\TemplateKetidakhadiran;
+use App\Services\ImporKetidakhadiran;
+use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\DB;
 
 class WalasController extends Controller
@@ -275,7 +279,75 @@ class WalasController extends Controller
         ];
         return $data;
     }
+    /** Semester aktif bila akun ini wali kelas di periode aktif; selain itu permintaan ditolak. */
+    private function semesterWali(): string{
+        abort_unless($this->punyaRolePeriodeAktif('wali'), 403, 'Hanya wali kelas pada periode aktif yang boleh mengelola ketidakhadiran.');
+        return Semester::where('periode_aktif', 1)->value('semester_id');
+    }
+    private function anggotaWali(string $semester_id){
+        $user = request()->user();
+        return app(ImporKetidakhadiran::class)->anggota($user->guru_id, $user->sekolah_id, $semester_id);
+    }
+    private function cekSemesterHalaman(string $semester_id): void{
+        abort_if(request()->semester_id && request()->semester_id !== $semester_id, 422, 'Template dan impor hanya untuk semester aktif. Masuk ulang dengan memilih semester aktif.');
+    }
+    public function template_ketidakhadiran(){
+        $semester_id = $this->semesterWali();
+        $this->cekSemesterHalaman($semester_id);
+        $anggota = $this->anggotaWali($semester_id);
+        abort_if($anggota->isEmpty(), 404, 'Tidak ada siswa di rombongan belajar Anda pada semester aktif.');
+        $baris = $anggota->map(fn ($a) => [
+            $a->peserta_didik_id,
+            $a->peserta_didik->nama,
+            $a->peserta_didik->nisn,
+            $a->absensi?->sakit,
+            $a->absensi?->izin,
+            $a->absensi?->alpa,
+        ])->all();
+        $nama = clean('Ketidakhadiran ' . $anggota->first()->rombongan_belajar->nama) . '.xlsx';
+        return Excel::download(new TemplateKetidakhadiran($baris, $semester_id), $nama);
+    }
+    public function pratinjau_ketidakhadiran(){
+        return $this->imporKetidakhadiran(false);
+    }
+    public function impor_ketidakhadiran(){
+        return $this->imporKetidakhadiran(true);
+    }
+    /** Pratinjau dan simpan membaca ulang berkasnya: angka kiriman browser tidak pernah dipakai. */
+    private function imporKetidakhadiran(bool $simpan){
+        $semester_id = $this->semesterWali();
+        $this->cekSemesterHalaman($semester_id);
+        request()->validate(
+            ['berkas' => 'required|file|max:2048'],
+            [
+                'berkas.required' => 'Pilih berkas template terlebih dahulu.',
+                'berkas.file' => 'Berkas gagal diunggah.',
+                'berkas.max' => 'Ukuran berkas maksimal 2 MB.',
+            ]
+        );
+        $impor = app(ImporKetidakhadiran::class);
+        $hasil = $impor->periksa(request()->file('berkas')->getRealPath(), $this->anggotaWali($semester_id), $semester_id, request()->boolean('kosong_nol'));
+        if(isset($hasil['tolak'])){
+            return response()->json([
+                'color' => 'error',
+                'title' => 'Berkas ditolak',
+                'text' => $hasil['tolak'],
+                'dilewati' => $hasil['dilewati'],
+            ], 422);
+        }
+        if($simpan){
+            $jumlah = $impor->simpan($hasil['baris'], request()->user()->sekolah_id);
+            $lewat = count($hasil['dilewati']);
+            $hasil += [
+                'color' => $jumlah ? 'success' : 'warning',
+                'title' => $jumlah ? 'Berhasil!' : 'Tidak ada perubahan',
+                'text' => $jumlah.' siswa diperbarui'.($lewat ? ", {$lewat} baris dilewati" : '').'.',
+            ];
+        }
+        return response()->json($hasil);
+    }
     public function simpan_ketidakhadiran(){
+        $semester_id = $this->semesterWali();
         // Isian harus bilangan bulat 0-366. Dulu teks apa pun dikirim ke kolom integer → SQL error 500 (mis. "33E0").
         // Angka seperti "33E0"/"5.0" dibulatkan; selain angka ditolak SEBELUM ada yang disimpan.
         $angka = function($v){
@@ -299,6 +371,10 @@ class WalasController extends Controller
                 'text' => $salah.' isian Sakit/Izin/Alpa bukan angka 0-366. Perbaiki lalu simpan lagi. Tidak ada data yang disimpan.',
             ];
         }
+        // Hanya siswa rombel wali kelas ini. Satu saja di luar itu: seluruh kiriman ditolak.
+        $sah = $this->anggotaWali($semester_id)->pluck('anggota_rombel_id')->all();
+        $asing = array_diff(array_filter(array_keys((array) request()->sakit), fn ($id) => Str::isUuid((string) $id)), $sah);
+        abort_if(count($asing), 403, 'Ada siswa di luar rombongan belajar Anda pada semester aktif. Tidak ada data yang disimpan.');
         $insert = 0;
         foreach((array) request()->sakit as $anggota_rombel_id => $sakit){
             if(!Str::isUuid((string) $anggota_rombel_id)){
@@ -310,7 +386,7 @@ class WalasController extends Controller
                     'anggota_rombel_id' => $anggota_rombel_id
                 ],
 				[
-					'sekolah_id' => request()->sekolah_id,
+					'sekolah_id' => request()->user()->sekolah_id,
 					'sakit' 	=> $angka(request()->sakit[$anggota_rombel_id] ?? null),
 					'izin'		=> $angka(request()->izin[$anggota_rombel_id] ?? null),
 					'alpa'		=> $angka(request()->alpa[$anggota_rombel_id] ?? null),

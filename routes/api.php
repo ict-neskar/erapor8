@@ -175,6 +175,11 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::post('/save', [WalasController::class, 'save']);
         Route::post('/get-data', [WalasController::class, 'get_data']);
         Route::post('/hapus', [WalasController::class, 'hapus']);
+
+        // Wali kelas periode aktif: template Excel ketidakhadiran dan impornya
+        Route::get('/ketidakhadiran/template', [WalasController::class, 'template_ketidakhadiran']);
+        Route::post('/ketidakhadiran/pratinjau', [WalasController::class, 'pratinjau_ketidakhadiran']);
+        Route::post('/ketidakhadiran/impor', [WalasController::class, 'impor_ketidakhadiran']);
     });
     Route::group(['prefix' => 'praktik-kerja-lapangan'], function () {
         Route::get('/', [PklController::class, 'index']);
