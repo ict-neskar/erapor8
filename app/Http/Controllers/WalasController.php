@@ -28,7 +28,7 @@ class WalasController extends Controller
     private const SIMPAN = ['catatan-sikap', 'praktik-kerja-lapangan', 'ketidakhadiran', 'kenaikan-kelas', 'kokurikuler', 'catatan-walas'];
 
     public function index(){
-        $aksi = (string) request()->aksi;
+        $aksi = str_replace('_', '-', (string) request()->aksi); // Catatan Wali mengirim 'catatan_walas'
         abort_unless(in_array($aksi, self::BACA, true), 404);
         // Wali rombel matpil (jenis 16) hanya punya halaman Unduh Leger.
         $rombel = $this->kunciKeWali($aksi === 'unduh-legger' && request()->pilihan);
@@ -38,7 +38,7 @@ class WalasController extends Controller
         return response()->json($data);
     }
     public function save(){
-        $aksi = (string) request()->aksi;
+        $aksi = str_replace('_', '-', (string) request()->aksi); // Catatan Wali mengirim 'catatan_walas'
         abort_unless(in_array($aksi, self::SIMPAN, true), 404);
         $this->kunciKeWali();
         $function = 'simpan_'.str_replace('-', '_', $aksi);

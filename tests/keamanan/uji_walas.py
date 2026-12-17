@@ -40,6 +40,13 @@ for aksi in SIMPAN:
         kosongkan(); sebelum=semua(); st,d=simpan(tok['wali'],aksi,[AR1,asing])
         cek(f'wali simpan {aksi} siswa {label} 403, tidak berubah',st==403 and semua()==sebelum,(st,str(d)[:200]))
 
+# Halaman Catatan Wali Kelas mengirim aksi dengan garis bawah
+kosongkan()
+st,d=req('POST','/api/walas/save',tok['wali'],{'aksi':'catatan_walas',**identitas(),**isian([AR1])['catatan-walas']})
+cek('wali simpan aksi=catatan_walas (ejaan halaman)',st==200 and jumlah('catatan-walas',AR1)==1,(st,str(d)[:200]))
+st,d=req('GET','/api/walas?aksi=catatan_walas&'+'&'.join(f'{a}={b}' for a,b in identitas().items()),tok['wali'])
+cek('wali lihat aksi=catatan_walas (ejaan halaman)',st==200 and 'siswa a' in str(d).lower(),(st,str(d)[:200]))
+
 # PKL: menyimpan tidak menghapus data rombel lain di DUDI yang sama
 kosongkan()
 sql(f"insert into prakerin(prakerin_id,sekolah_id,anggota_rombel_id,mitra_prakerin,last_sync) values (gen_random_uuid(),'{A['sek']}','{AR2}','PT Uji',now())")
