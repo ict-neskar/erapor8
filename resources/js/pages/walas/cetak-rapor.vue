@@ -29,6 +29,7 @@ const arrayData = ref({
   siswa: [],
   namaRombel: '',
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -42,6 +43,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     defaultForm.value.rapor_pts = getData.rapor_pts
     defaultForm.value.merdeka = getData.merdeka
@@ -57,16 +62,21 @@ const fetchData = async () => {
 }
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Cetak Rapor</VCardTitle>
-    </VCardItem>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
+    <template v-else>
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Cetak Rapor</VCardTitle>
+        </VCardItem>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <CetakRaporTabel v-else :siswa="arrayData.siswa" :form="defaultForm" :nama-rombel="arrayData.namaRombel" />
+      </VCard>
     </template>
-    <CetakRaporTabel v-else :siswa="arrayData.siswa" :form="defaultForm" :nama-rombel="arrayData.namaRombel" />
-  </VCard>
+  </div>
 </template>

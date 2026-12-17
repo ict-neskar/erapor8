@@ -47,6 +47,7 @@ const notif = ref({
 const errors = ref({
   dudi_id: null,
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -60,6 +61,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     form.value.merdeka = getData.merdeka
     form.value.informasi = getData.notif
@@ -124,88 +129,93 @@ const changeDudi = async (val) => {
 }
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Praktik Kerja Lapangan</VCardTitle>
-    </VCardItem>
-    <VDivider />
-    <template v-if="loading.body">
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <template v-if="form.allowed">
-        <VForm @submit.prevent="onSubmit">
-          <VCardText>
-            <VRow>
-              <VCol cols="12">
-                <VRow no-gutters>
-                  <VCol cols="12" md="3" class="d-flex align-items-center">
-                    <label class="v-label text-body-2 text-high-emphasis" for="dudi_id">DUDI</label>
-                  </VCol>
-                  <VCol cols="12" md="9">
-                    <AppAutocomplete v-model="form.dudi_id" placeholder="== Pilih DUDI ==" :items="arrayData.dudi"
-                      clearable clear-icon="tabler-x" @update:model-value="changeDudi" :error-messages="errors.dudi_id"
-                      item-value="dudi_id" item-title="nama" />
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Praktik Kerja Lapangan</VCardTitle>
+        </VCardItem>
+        <VDivider />
+        <template v-if="loading.body">
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <template v-if="form.allowed">
+            <VForm @submit.prevent="onSubmit">
+              <VCardText>
+                <VRow>
+                  <VCol cols="12">
+                    <VRow no-gutters>
+                      <VCol cols="12" md="3" class="d-flex align-items-center">
+                        <label class="v-label text-body-2 text-high-emphasis" for="dudi_id">DUDI</label>
+                      </VCol>
+                      <VCol cols="12" md="9">
+                        <AppAutocomplete v-model="form.dudi_id" placeholder="== Pilih DUDI ==" :items="arrayData.dudi"
+                          clearable clear-icon="tabler-x" @update:model-value="changeDudi" :error-messages="errors.dudi_id"
+                          item-value="dudi_id" item-title="nama" />
+                      </VCol>
+                    </VRow>
                   </VCol>
                 </VRow>
-              </VCol>
-            </VRow>
-            <div class="text-center" v-if="loading.table">
-              <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-            </div>
-          </VCardText>
-          <VTable v-if="arrayData.siswa.length">
-            <thead>
-              <tr>
-                <th class="text-center">Nama Peserta Didik</th>
-                <th class="text-center">Alamat DUDI</th>
-                <th class="text-center">Skala Kesesuaian dengan Kompetensi Keahlian <br>(1-10)</th>
-                <th class="text-center">Lamanya (bulan)</th>
-                <th class="text-center">Keterangan</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in arrayData.siswa">
-                <td>
-                  <ProfileSiswa :item="item" />
-                </td>
-                <td>
-                  <AppTextField v-model="form.lokasi_prakerin[item.anggota_rombel.anggota_rombel_id]" />
-                </td>
-                <td>
-                  <AppSelect v-model="form.skala[item.anggota_rombel.anggota_rombel_id]" placeholder="== Pilih Skala =="
-                    :items="[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" clearable clear-icon="tabler-x">
-                  </AppSelect>
-                </td>
-                <td>
-                  <AppTextField v-model="form.lama_prakerin[item.anggota_rombel.anggota_rombel_id]" />
-                </td>
-                <td>
-                  <AppTextField v-model="form.keterangan_prakerin[item.anggota_rombel.anggota_rombel_id]" />
-                </td>
-              </tr>
-            </tbody>
-          </VTable>
-          <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
-            <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
-              Simpan
-            </VBtn>
-          </VCardText>
-        </VForm>
-      </template>
-      <template v-else>
-        <VCardText>
-          <VAlert color="error" class="my-4" variant="tonal">
-            <h2 class="mt-4 mb-4 text-center">Akses ditutup!</h2>
-            <p v-html="form.informasi"></p>
-          </VAlert>
-        </VCardText>
-      </template>
+                <div class="text-center" v-if="loading.table">
+                  <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+                </div>
+              </VCardText>
+              <VTable v-if="arrayData.siswa.length">
+                <thead>
+                  <tr>
+                    <th class="text-center">Nama Peserta Didik</th>
+                    <th class="text-center">Alamat DUDI</th>
+                    <th class="text-center">Skala Kesesuaian dengan Kompetensi Keahlian <br>(1-10)</th>
+                    <th class="text-center">Lamanya (bulan)</th>
+                    <th class="text-center">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in arrayData.siswa">
+                    <td>
+                      <ProfileSiswa :item="item" />
+                    </td>
+                    <td>
+                      <AppTextField v-model="form.lokasi_prakerin[item.anggota_rombel.anggota_rombel_id]" />
+                    </td>
+                    <td>
+                      <AppSelect v-model="form.skala[item.anggota_rombel.anggota_rombel_id]" placeholder="== Pilih Skala =="
+                        :items="[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" clearable clear-icon="tabler-x">
+                      </AppSelect>
+                    </td>
+                    <td>
+                      <AppTextField v-model="form.lama_prakerin[item.anggota_rombel.anggota_rombel_id]" />
+                    </td>
+                    <td>
+                      <AppTextField v-model="form.keterangan_prakerin[item.anggota_rombel.anggota_rombel_id]" />
+                    </td>
+                  </tr>
+                </tbody>
+              </VTable>
+              <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
+                <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
+                  Simpan
+                </VBtn>
+              </VCardText>
+            </VForm>
+          </template>
+          <template v-else>
+            <VCardText>
+              <VAlert color="error" class="my-4" variant="tonal">
+                <h2 class="mt-4 mb-4 text-center">Akses ditutup!</h2>
+                <p v-html="form.informasi"></p>
+              </VAlert>
+            </VCardText>
+          </template>
+        </template>
+        <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
+          confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
+          :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
+      </VCard>
     </template>
-    <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
-      confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
-      :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
-  </VCard>
+  </div>
 </template>

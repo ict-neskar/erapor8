@@ -40,6 +40,7 @@ const notif = ref({
 const errors = ref({
   dudi_id: null,
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -53,6 +54,10 @@ const fetchData = async () => {
         aksi: defaultForm.value.aksi,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     arrayData.value.siswa = getData.data_siswa
     getData.data_siswa.forEach((siswa) => {
@@ -157,121 +162,126 @@ const kirimImpor = async aksi => {
 const ringkas = nilai => ['sakit', 'izin', 'alpa'].map(jenis => nilai[jenis] ?? '-')
 </script>
 <template>
-  <VCard>
-    <VCardItem class="pb-4">
-      <VCardTitle>Ketidakhadiran</VCardTitle>
-      <template #append>
-        <div class="d-flex flex-wrap gap-3">
-          <VBtn variant="tonal" prepend-icon="tabler-download" :loading="loadingUnduh" @click="unduhTemplate">
-            Unduh Template
-          </VBtn>
-          <VBtn prepend-icon="tabler-upload" @click="bukaImpor">
-            Import
-          </VBtn>
-        </div>
-      </template>
-    </VCardItem>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <VForm @submit.prevent="onSubmit">
-        <VTable v-if="arrayData.siswa.length">
-          <thead>
-            <tr>
-              <th class="text-center">Nama Peserta Didik</th>
-              <th class="text-center">Sakit</th>
-              <th class="text-center">Izin</th>
-              <th class="text-center">Tanpa Keterangan</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in arrayData.siswa">
-              <td>
-                <ProfileSiswa :item="item" />
-              </td>
-              <td>
-                <AppTextField v-model="form.sakit[item.anggota_rombel.anggota_rombel_id]" />
-              </td>
-              <td>
-                <AppTextField v-model="form.izin[item.anggota_rombel.anggota_rombel_id]" />
-              </td>
-              <td>
-                <AppTextField v-model="form.alpa[item.anggota_rombel.anggota_rombel_id]" />
-              </td>
-            </tr>
-          </tbody>
-        </VTable>
-        <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
-          <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
-            Simpan
-          </VBtn>
-        </VCardText>
-      </VForm>
-    </template>
-    <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
-      confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
-      :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
-
-    <VDialog v-model="impor.tampil" max-width="800" scrollable :persistent="impor.memuat">
-      <VCard title="Import Ketidakhadiran">
-        <VCardText>
-          <p>Isi kolom Total pada berkas dari tombol <strong>Unduh Template</strong>, lalu unggah di sini.</p>
-          <VFileInput v-model="impor.berkas" label="Berkas template (.xlsx)" accept=".xlsx"
-            prepend-icon="tabler-file-spreadsheet" show-size :disabled="impor.memuat" />
-          <VCheckbox v-model="impor.kosongNol" label="Jadikan sel kosong = 0 (bawaan: data lama dipertahankan)"
-            :disabled="impor.memuat" />
-          <VAlert v-if="impor.galat" type="error" variant="tonal" class="mb-4">
-            {{ impor.galat }}
-          </VAlert>
-          <VAlert v-if="impor.dilewati.length" type="warning" variant="tonal" class="mb-4">
-            <div v-for="item in impor.dilewati" :key="item.baris">
-              Baris {{ item.baris }} {{ item.nama }}: {{ item.alasan }}
+      <VCard>
+        <VCardItem class="pb-4">
+          <VCardTitle>Ketidakhadiran</VCardTitle>
+          <template #append>
+            <div class="d-flex flex-wrap gap-3">
+              <VBtn variant="tonal" prepend-icon="tabler-download" :loading="loadingUnduh" @click="unduhTemplate">
+                Unduh Template
+              </VBtn>
+              <VBtn prepend-icon="tabler-upload" @click="bukaImpor">
+                Import
+              </VBtn>
             </div>
-          </VAlert>
-          <template v-if="impor.hasil">
-            <p>{{ impor.hasil.jumlah_berubah }} siswa akan diubah, {{ impor.hasil.dilewati.length }} baris dilewati.</p>
-            <VTable density="compact">
+          </template>
+        </VCardItem>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <VForm @submit.prevent="onSubmit">
+            <VTable v-if="arrayData.siswa.length">
               <thead>
                 <tr>
-                  <th>Nama Peserta Didik</th>
+                  <th class="text-center">Nama Peserta Didik</th>
                   <th class="text-center">Sakit</th>
                   <th class="text-center">Izin</th>
-                  <th class="text-center">Alpa</th>
+                  <th class="text-center">Tanpa Keterangan</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in impor.hasil.baris" :key="item.anggota_rombel_id">
-                  <td>{{ item.nama }}</td>
-                  <td v-for="(nilai, i) in ringkas(item.baru)" :key="i" class="text-center">
-                    <template v-if="nilai !== ringkas(item.lama)[i]">
-                      <span class="text-disabled">{{ ringkas(item.lama)[i] }} &rarr;</span>
-                      <strong class="text-primary"> {{ nilai }}</strong>
-                    </template>
-                    <template v-else>{{ nilai }}</template>
+                <tr v-for="item in arrayData.siswa">
+                  <td>
+                    <ProfileSiswa :item="item" />
+                  </td>
+                  <td>
+                    <AppTextField v-model="form.sakit[item.anggota_rombel.anggota_rombel_id]" />
+                  </td>
+                  <td>
+                    <AppTextField v-model="form.izin[item.anggota_rombel.anggota_rombel_id]" />
+                  </td>
+                  <td>
+                    <AppTextField v-model="form.alpa[item.anggota_rombel.anggota_rombel_id]" />
                   </td>
                 </tr>
               </tbody>
             </VTable>
-          </template>
-        </VCardText>
-        <VCardActions class="justify-end">
-          <VBtn variant="tonal" color="secondary" :disabled="impor.memuat" @click="impor.tampil = false">
-            Batal
-          </VBtn>
-          <VBtn v-if="!impor.hasil" variant="elevated" :loading="impor.memuat" :disabled="!impor.berkas"
-            @click="kirimImpor('pratinjau')">
-            Pratinjau
-          </VBtn>
-          <VBtn v-else variant="elevated" :loading="impor.memuat" :disabled="!impor.hasil.jumlah_berubah"
-            @click="kirimImpor('impor')">
-            Simpan
-          </VBtn>
-        </VCardActions>
+            <VCardText class="d-flex justify-end flex-wrap gap-3 pt-5 overflow-visible" v-if="arrayData.siswa.length">
+              <VBtn variant="elevated" type="submit" :loading="confirmed" :disabled="confirmed">
+                Simpan
+              </VBtn>
+            </VCardText>
+          </VForm>
+        </template>
+        <ConfirmDialog v-model:isDialogVisible="isConfirmDialogVisible" v-model:isNotifVisible="isNotifVisible"
+          confirmation-question="Apakah Anda yakin?" confirmation-text="Tindakan ini tidak dapat dikembalikan!"
+          :confirm-color="notif.color" :confirm-title="notif.title" :confirm-msg="notif.text" />
+
+        <VDialog v-model="impor.tampil" max-width="800" scrollable :persistent="impor.memuat">
+          <VCard title="Import Ketidakhadiran">
+            <VCardText>
+              <p>Isi kolom Total pada berkas dari tombol <strong>Unduh Template</strong>, lalu unggah di sini.</p>
+              <VFileInput v-model="impor.berkas" label="Berkas template (.xlsx)" accept=".xlsx"
+                prepend-icon="tabler-file-spreadsheet" show-size :disabled="impor.memuat" />
+              <VCheckbox v-model="impor.kosongNol" label="Jadikan sel kosong = 0 (bawaan: data lama dipertahankan)"
+                :disabled="impor.memuat" />
+              <VAlert v-if="impor.galat" type="error" variant="tonal" class="mb-4">
+                {{ impor.galat }}
+              </VAlert>
+              <VAlert v-if="impor.dilewati.length" type="warning" variant="tonal" class="mb-4">
+                <div v-for="item in impor.dilewati" :key="item.baris">
+                  Baris {{ item.baris }} {{ item.nama }}: {{ item.alasan }}
+                </div>
+              </VAlert>
+              <template v-if="impor.hasil">
+                <p>{{ impor.hasil.jumlah_berubah }} siswa akan diubah, {{ impor.hasil.dilewati.length }} baris dilewati.</p>
+                <VTable density="compact">
+                  <thead>
+                    <tr>
+                      <th>Nama Peserta Didik</th>
+                      <th class="text-center">Sakit</th>
+                      <th class="text-center">Izin</th>
+                      <th class="text-center">Alpa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="item in impor.hasil.baris" :key="item.anggota_rombel_id">
+                      <td>{{ item.nama }}</td>
+                      <td v-for="(nilai, i) in ringkas(item.baru)" :key="i" class="text-center">
+                        <template v-if="nilai !== ringkas(item.lama)[i]">
+                          <span class="text-disabled">{{ ringkas(item.lama)[i] }} &rarr;</span>
+                          <strong class="text-primary"> {{ nilai }}</strong>
+                        </template>
+                        <template v-else>{{ nilai }}</template>
+                      </td>
+                    </tr>
+                  </tbody>
+                </VTable>
+              </template>
+            </VCardText>
+            <VCardActions class="justify-end">
+              <VBtn variant="tonal" color="secondary" :disabled="impor.memuat" @click="impor.tampil = false">
+                Batal
+              </VBtn>
+              <VBtn v-if="!impor.hasil" variant="elevated" :loading="impor.memuat" :disabled="!impor.berkas"
+                @click="kirimImpor('pratinjau')">
+                Pratinjau
+              </VBtn>
+              <VBtn v-else variant="elevated" :loading="impor.memuat" :disabled="!impor.hasil.jumlah_berubah"
+                @click="kirimImpor('impor')">
+                Simpan
+              </VBtn>
+            </VCardActions>
+          </VCard>
+        </VDialog>
       </VCard>
-    </VDialog>
-  </VCard>
+    </template>
+  </div>
 </template>

@@ -28,6 +28,7 @@ const arrayData = ref({
   siswa: [],
   pembelajaran: [],
 })
+const semesterLain = ref(false)
 const fetchData = async () => {
   loading.value.body = true;
   try {
@@ -42,6 +43,10 @@ const fetchData = async () => {
         pilihan: 0,
       },
     }));
+    if (response.statusCode.value === 422) {
+      semesterLain.value = true
+      return
+    }
     let getData = response.data.value
     defaultForm.value.rombongan_belajar_id = getData.rombel.rombongan_belajar_id
     defaultForm.value.merdeka = getData.merdeka
@@ -76,27 +81,32 @@ const unduhLegger = async () => {
 }
 </script>
 <template>
-  <VCard class="mb-6">
-    <VCardItem class="pb-4">
-      <VCardTitle>Unduh Legger</VCardTitle>
-      <template #append>
-        <VBtn prepend-icon="tabler-file-type-xls" :loading="mengunduh" @click="unduhLegger">
-          Unduh Legger
-        </VBtn>
-      </template>
-    </VCardItem>
-    <VCardText v-if="galatUnduh">
-      <VAlert type="error" variant="tonal">{{ galatUnduh }}</VAlert>
-    </VCardText>
-    <template v-if="loading.body">
-      <VDivider />
-      <VCardText class="text-center">
-        <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
-      </VCardText>
-    </template>
+  <div>
+    <PesanSemesterAktif v-if="semesterLain" />
     <template v-else>
-      <LeggerTabel v-if="arrayData.siswa.length" :siswa="arrayData.siswa" :pembelajaran="arrayData.pembelajaran"
-        :merdeka="!!defaultForm.merdeka" :is-ppa="!!defaultForm.is_ppa" v-model:urut="urut" />
+      <VCard class="mb-6">
+        <VCardItem class="pb-4">
+          <VCardTitle>Unduh Legger</VCardTitle>
+          <template #append>
+            <VBtn prepend-icon="tabler-file-type-xls" :loading="mengunduh" @click="unduhLegger">
+              Unduh Legger
+            </VBtn>
+          </template>
+        </VCardItem>
+        <VCardText v-if="galatUnduh">
+          <VAlert type="error" variant="tonal">{{ galatUnduh }}</VAlert>
+        </VCardText>
+        <template v-if="loading.body">
+          <VDivider />
+          <VCardText class="text-center">
+            <VProgressCircular :size="60" indeterminate color="error" class="my-10" />
+          </VCardText>
+        </template>
+        <template v-else>
+          <LeggerTabel v-if="arrayData.siswa.length" :siswa="arrayData.siswa" :pembelajaran="arrayData.pembelajaran"
+            :merdeka="!!defaultForm.merdeka" :is-ppa="!!defaultForm.is_ppa" v-model:urut="urut" />
+        </template>
+      </VCard>
     </template>
-  </VCard>
+  </div>
 </template>
