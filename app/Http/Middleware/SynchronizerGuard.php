@@ -65,12 +65,15 @@ class SynchronizerGuard
     /**
      * IP klien asli. X-Forwarded-For/X-Real-IP hanya dibaca bila koneksi datang dari SYNC_TRUSTED_PROXIES,
      * lalu CF-Connecting-IP hanya bila hop sebelum proxy itu (atau koneksi langsung) adalah Cloudflare.
+     * Dengan SYNC_CLOUDFLARE_MTLS, ingress sudah menjamin Cloudflare: hop tidak diperiksa untuk permintaan
+     * dari proxy tepercaya.
      */
     private function ipKlien(Request $request): string
     {
         $hop = (string) $request->server('REMOTE_ADDR');
         $proxy = config('erapor.sync_trusted_proxies');
-        if ($proxy && IpUtils::checkIp($hop, $proxy)) {
+        $dariProxy = $proxy && IpUtils::checkIp($hop, $proxy);
+        if ($dariProxy) {
             // Entri terakhir X-Forwarded-For ditambahkan proxy kita; entri sebelumnya berasal dari pengirim.
             // X-Real-IP hanya cadangan bila proxy tidak mengirim X-Forwarded-For.
             $rantai = implode(',', $request->headers->all('x-forwarded-for'))
@@ -82,7 +85,9 @@ class SynchronizerGuard
             }
         }
         $cf = trim((string) $request->headers->get('cf-connecting-ip'));
-        if (filter_var($cf, FILTER_VALIDATE_IP) && IpUtils::checkIp($hop, config('cloudflare.ips'))) {
+        $lewatCloudflare = ($dariProxy && config('erapor.sync_cloudflare_mtls'))
+            || IpUtils::checkIp($hop, config('cloudflare.ips'));
+        if ($lewatCloudflare && filter_var($cf, FILTER_VALIDATE_IP)) {
             return $cf;
         }
 

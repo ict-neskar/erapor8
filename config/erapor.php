@@ -10,6 +10,8 @@ return [
     // Akses synchronizer (lihat App\Http\Middleware\SynchronizerGuard)
     'sync_sensitif_aktif' => filter_var(env('SYNC_SENSITIF_AKTIF', false), FILTER_VALIDATE_BOOLEAN),
     'sync_allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('SYNC_ALLOWED_IPS', ''))))),
+    // true hanya bila ingress mewajibkan mTLS Cloudflare (lihat README)
+    'sync_cloudflare_mtls' => filter_var(env('SYNC_CLOUDFLARE_MTLS', false), FILTER_VALIDATE_BOOLEAN),
     // Hanya bila ada reverse proxy sendiri di depan PHP; alamatnya dilihat dari sisi aplikasi.
     'sync_trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('SYNC_TRUSTED_PROXIES', ''))))),
 ];

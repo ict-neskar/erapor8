@@ -9,7 +9,7 @@ Waka Kurikulum, Tata Usaha, guru, wali kelas, siswa, dan Administrator sekolah l
 - PHP dengan `pdo_pgsql`, `composer install` sudah dijalankan
 - PostgreSQL 14 atau lebih baru (cukup programnya: `initdb`, `pg_ctl`, `psql`, `createdb`)
 - Python 3
-- Port 55432, 8765–8768, 9911–9915 bebas (dua yang pertama bisa diganti: `UJI_PG_PORT`, `UJI_APP_PORT`)
+- Port 55432, 8765–8769, 9911–9915 bebas (dua yang pertama bisa diganti: `UJI_PG_PORT`, `UJI_APP_PORT`)
 
 ## Menjalankan
 

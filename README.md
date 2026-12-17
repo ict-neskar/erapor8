@@ -209,6 +209,7 @@ environment variable:
 SYNC_SENSITIF_AKTIF=false
 SYNC_ALLOWED_IPS=
 SYNC_TRUSTED_PROXIES=
+SYNC_CLOUDFLARE_MTLS=false
 ```
 
 - `SYNC_SENSITIF_AKTIF`: endpoint sensitif, nyalakan (`true`) hanya saat dipakai, lalu kembalikan ke `false`.
@@ -219,37 +220,40 @@ SYNC_TRUSTED_PROXIES=
 - `SYNC_TRUSTED_PROXIES`: IP/CIDR reverse proxy di depan aplikasi. `X-Forwarded-For`/`X-Real-IP` hanya dibaca
   dari alamat ini. `CF-Connecting-IP` hanya dipakai bila hop sebelumnya termasuk rentang Cloudflare
   (`config/cloudflare.php`, cara memperbaruinya tertulis di berkas itu).
+- `SYNC_CLOUDFLARE_MTLS` (bawaan `false`): bila `true`, `CF-Connecting-IP` dipercaya untuk permintaan dari
+  `SYNC_TRUSTED_PROXIES` tanpa memeriksa hop Cloudflare. **mTLS di IngressRoute e-Rapor wajib tetap aktif
+  selama nilainya `true`.**
 
 Setelah mengubah pengaturan, jalankan `php artisan config:clear` (atau `config:cache`).
 
 ### Kubernetes dengan Traefik (Cloudflare -> Traefik -> pod)
 
-Langkah di bawah **belum diuji pada cluster**. Yang sudah diuji otomatis hanya cara aplikasi membaca header,
-dengan alamat koneksi tiruan.
+Konfigurasi di bawah **belum diuji pada cluster**. Yang diuji otomatis hanya cara aplikasi membaca header, dengan
+alamat koneksi tiruan.
 
-1. **Service Traefik** memakai `externalTrafficPolicy: Local`, agar Traefik melihat IP Cloudflare, bukan IP node.
-2. **Traefik** mempercayai header hanya dari rentang Cloudflare (https://www.cloudflare.com/ips/). Contoh nilai
-   Helm (nama kunci bisa berbeda antar versi chart):
+Di `env` pod aplikasi:
 
-   ```yaml
-   service:
-     spec:
-       externalTrafficPolicy: Local
-   ports:
-     websecure:
-       forwardedHeaders:
-         trustedIPs: [173.245.48.0/20, 103.21.244.0/22]  # isi SEMUA rentang IPv4 dan IPv6
-   ```
+| Variabel | Isi |
+|---|---|
+| `TRUSTED_PROXY` | `off` (pengaturan Nginx pada image `serversideup/php`) |
+| `SYNC_TRUSTED_PROXIES` | CIDR jaringan pod tempat Traefik berada (bukan CIDR service), mis. `10.42.0.0/16` |
+| `SYNC_ALLOWED_IPS` | IP publik sekolah |
 
-3. **Pod aplikasi** (image `serversideup/php`): set `TRUSTED_PROXY=off`. Bawaannya (`cloudflare`) membuat Nginx
-   mengganti IP koneksi berdasarkan header dari alamat privat, termasuk dari Traefik. Bila `SYNC_ALLOWED_IPS`
-   diisi dan penggantian itu terdeteksi, permintaan ditolak. Akibat `off`: log aplikasi lain (mis. "Masuk
-   sebagai") mencatat IP Traefik.
-4. **`SYNC_TRUSTED_PROXIES`**: alamat pod Traefik seperti dilihat aplikasi. Lihat
-   `kubectl get pods -n <namespace-traefik> -o wide`, lalu isi CIDR jaringan pod (bukan CIDR service), mis.
-   `10.42.0.0/16`. Bila Traefik memakai `hostNetwork`, isi IP node. Semua alamat dalam CIDR ini dipercaya,
-   jadi batasi akses ke pod aplikasi dengan NetworkPolicy agar hanya Traefik yang bisa menjangkaunya.
-5. **Periksa** dengan perintah di bawah.
+Bawaan `TRUSTED_PROXY` (`cloudflare`) membuat Nginx mengganti IP koneksi berdasarkan header dari alamat privat.
+Bila `SYNC_ALLOWED_IPS` diisi dan penggantian itu terdeteksi, permintaan ditolak. Akibat `off`: log aplikasi lain
+(mis. "Masuk sebagai") mencatat IP Traefik. Semua alamat dalam `SYNC_TRUSTED_PROXIES` dipercaya, jadi batasi
+akses ke pod aplikasi dengan NetworkPolicy bila cluster dipakai bersama.
+
+Lalu pilih **salah satu** cara memastikan permintaan memang datang dari Cloudflare:
+
+**A. mTLS Cloudflare (Authenticated Origin Pulls).** IngressRoute e-Rapor memakai `TLSOption` dengan
+`clientAuthType: RequireAndVerifyClientCert` dan CA Cloudflare, lalu set `SYNC_CLOUDFLARE_MTLS=true`. Traefik
+tidak perlu diubah. **mTLS ini wajib tetap aktif.** Bila dilepas, kembalikan `SYNC_CLOUDFLARE_MTLS=false`.
+
+**B. IP sumber asli di Traefik** (`SYNC_CLOUDFLARE_MTLS=false`). Traefik harus melihat IP Cloudflare, bukan IP
+node atau pod: `externalTrafficPolicy: Local` pada service Traefik, dan pod Traefik harus berjalan di setiap node
+yang menerima lalu lintas publik (bila tidak, node itu berhenti melayani). Isi
+`forwardedHeaders.trustedIPs` entrypoint dengan rentang Cloudflare (https://www.cloudflare.com/ips/).
 
 ### Melihat IP yang terbaca
 
@@ -264,7 +268,7 @@ Jawabannya memang penolakan (HTTP 403), tetapi memuat `"ip"`. Setiap penolakan j
 `x_real_ip`.
 
 - `ip` = IP publik sekolah: sudah benar.
-- `ip` = IP privat: isi `SYNC_TRUSTED_PROXIES` sesuai `koneksi_langsung`; bila sudah, periksa langkah 1.
+- `ip` = IP privat: isi `SYNC_TRUSTED_PROXIES` sesuai `koneksi_langsung`; bila sudah, periksa cara A atau B di atas.
 - `ip` = IP Cloudflare: `CF-Connecting-IP` tidak sampai ke aplikasi.
 - IPv6: sekolah keluar lewat IPv6; tambahkan prefiksnya ke `SYNC_ALLOWED_IPS` dan aturan WAF.
 

@@ -17,7 +17,7 @@ PG_BIN="${PG_BIN:-$(dirname "$(command -v pg_ctl || true)")}"
 PYTHON="${PYTHON:-python}"
 PG_PORT="${UJI_PG_PORT:-55432}"
 APP_PORT="${UJI_APP_PORT:-8765}"
-for p in "$PG_PORT" "$APP_PORT" 8766 8767 8768 9911 9912 9913 9914 9915; do
+for p in "$PG_PORT" "$APP_PORT" 8766 8767 8768 8769 9911 9912 9913 9914 9915; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "Berhenti: port $p sedang dipakai."; exit 1; fi
 done
 
@@ -98,9 +98,11 @@ for n in $PILIH; do
       server(){ local port="$1"; shift
         (cd public && exec env "$@" php -d variables_order=EGPCS -S "127.0.0.1:$port" "$D/router_ip.php") >>"$KERJA/serve.log" 2>&1 & PID+=($!)
         for i in $(seq 1 60); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break; sleep 0.5; done; }
-      server 8766 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS= SYNC_TRUSTED_PROXIES=
-      server 8767 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=
-      server 8768 SYNC_SENSITIF_AKTIF=false SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=10.42.0.0/16
+      server 8766 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS= SYNC_TRUSTED_PROXIES= SYNC_CLOUDFLARE_MTLS=false
+      server 8767 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES= SYNC_CLOUDFLARE_MTLS=false
+      server 8768 SYNC_SENSITIF_AKTIF=false SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=10.42.0.0/16 SYNC_CLOUDFLARE_MTLS=false
+      server 8769 SYNC_SENSITIF_AKTIF=false SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=10.42.0.0/16 SYNC_CLOUDFLARE_MTLS=true
+      export UJI_URL_MTLS=http://127.0.0.1:8769
       export UJI_URL_NYALA=http://127.0.0.1:8766 UJI_URL_IP=http://127.0.0.1:8767 UJI_URL_PROXY=http://127.0.0.1:8768
       export UJI_LOG="$KERJA/serve.log"
       jalan sinkron uji_sinkron.py ;;

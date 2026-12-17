@@ -109,6 +109,20 @@ ip('X-Real-IP tidak mengalahkan X-Forwarded-For', 403, T, SEKOLAH, LUAR, P, CF)
 ip('X-Real-IP dari bukan proxy tepercaya diabaikan', 403, LUAR, SEKOLAH, None, P, CF)
 ip('IP koneksi sudah ditulis ulang web server dari header CF: ditolak', 403, SEKOLAH, SEKOLAH)
 ip('ditulis ulang web server, lewat jalur proxy: ditolak', 403, SEKOLAH, SEKOLAH, None, P)
+# SYNC_CLOUDFLARE_MTLS: ingress menjamin Cloudflare, sedangkan alamat hop terlihat sebagai IP pod (NAT)
+M, NAT = 'UJI_URL_MTLS', '10.42.1.26'
+ip('mtls=false: CF-Connecting-IP dari proxy tanpa hop Cloudflare tidak dipercaya', 403, T, SEKOLAH, NAT, P)
+ip('mtls=true: CF-Connecting-IP dari proxy tepercaya dipercaya', 200, T, SEKOLAH, NAT, M)
+ip('mtls=true: tanpa X-Forwarded-For juga dipercaya', 200, T, SEKOLAH, None, M)
+d = ip('mtls=true: lewat proxy dari luar sekolah ditolak', 403, T, LUAR, NAT, M)
+cek('IP: mtls=true yang terbaca adalah CF-Connecting-IP', isinstance(d, dict) and d.get('ip') == LUAR, d)
+ip('mtls=true: tanpa CF-Connecting-IP ditolak', 403, T, None, SEKOLAH + ', ' + NAT, M)
+ip('mtls=true: CF-Connecting-IP berisi daftar ditolak', 403, T, SEKOLAH + ', ' + LUAR, NAT, M)
+ip('mtls=true: header palsu dari IP publik di luar proxy ditolak', 403, LUAR, SEKOLAH, NAT, M)
+ip('mtls=true: header palsu dari IP privat di luar CIDR proxy ditolak', 403, '10.43.0.1', SEKOLAH, NAT, M)
+ip('mtls=true: header palsu dari localhost ditolak', 403, None, SEKOLAH, NAT, M)
+ip('mtls=true: IP koneksi ditulis ulang web server tetap ditolak', 403, SEKOLAH, SEKOLAH, None, M)
+
 for t in ['anggota_matpil', 'cek_admin']:
     st, d = kirim(t, pemilik(), url='UJI_URL_IP', header={'X-Uji-Remote-Addr': CF, 'CF-Connecting-IP': LUAR})
     cek(f'IP di luar daftar: {t} ditolak', st == 403, (st, d))
@@ -214,6 +228,12 @@ st, d = daftar(url='UJI_URL_PROXY', sek=str(uuid.uuid4()), npsn='99999991', head
 cek('register: IP sekolah diterima walau saklar mati dan Administrator sudah ada', berhasil(st, d), (st, d))
 st, d = req('POST', '/api/auth/login', body={'email': 'baru@uji.test', 'password': PW, 'semester_id': '20221'})
 cek('register: akun hasil pendaftaran bisa login', st == 200 and 'accessToken' in d, (st, d))
+mtls = {'X-Uji-Remote-Addr': T, 'X-Forwarded-For': '10.42.1.26', 'CF-Connecting-IP': SEKOLAH}
+st, d = daftar(url='UJI_URL_MTLS', sek=str(uuid.uuid4()), npsn='99999993', header=mtls, email='ketiga@uji.test')
+cek('register: mtls=true lewat proxy dari IP sekolah diterima', berhasil(st, d), (st, d))
+st, d = daftar(url='UJI_URL_MTLS', sek=str(uuid.uuid4()), npsn='99999994', email='keempat@uji.test',
+               header=dict(mtls, **{'X-Uji-Remote-Addr': LUAR}))
+cek('register: mtls=true header palsu dari luar proxy ditolak', st == 403, (st, d))
 st, d = daftar(url='UJI_URL_IP', sek=str(uuid.uuid4()), npsn='99999992', email='kedua@uji.test',
                header={'X-Uji-Remote-Addr': SEKOLAH})
 cek('register: langsung dari IP sekolah diterima', berhasil(st, d), (st, d))
