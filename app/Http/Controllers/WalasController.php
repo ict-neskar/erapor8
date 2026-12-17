@@ -17,7 +17,9 @@ use App\Models\Pembelajaran;
 use App\Models\CatatanWali;
 use App\Models\Semester;
 use App\Exports\TemplateKetidakhadiran;
+use App\Exports\TemplateKokurikuler;
 use App\Services\ImporKetidakhadiran;
+use App\Services\ImporKokurikuler;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\DB;
 
@@ -355,6 +357,48 @@ class WalasController extends Controller
     private function imporKetidakhadiran(bool $simpan){
         $semester_id = $this->semesterWali();
         $this->cekSemesterHalaman($semester_id);
+        $this->validasiBerkas();
+        $impor = app(ImporKetidakhadiran::class);
+        $hasil = $impor->periksa(request()->file('berkas')->getRealPath(), $this->anggotaWali($semester_id), $semester_id, request()->boolean('kosong_nol'));
+        return $this->jawabImpor($impor, $hasil, $simpan);
+    }
+    /** Kokurikuler hanya ada pada PPA Revisi (semester 20251 ke atas). */
+    private function cekSemesterKokurikuler(string $semester_id): void{
+        abort_unless(is_new_ppa($semester_id), 403, 'Kokurikuler hanya untuk PPA Revisi (semester 2025/2026 Ganjil ke atas).');
+    }
+    public function template_kokurikuler(){
+        $semester_id = $this->semesterWali();
+        $this->cekSemesterHalaman($semester_id);
+        $this->cekSemesterKokurikuler($semester_id);
+        $anggota = $this->anggotaWali($semester_id);
+        abort_if($anggota->isEmpty(), 404, 'Tidak ada siswa di rombongan belajar Anda pada semester aktif.');
+        $anggota->load('kokurikuler');
+        $baris = $anggota->map(fn ($a) => [
+            $a->peserta_didik_id,
+            $a->peserta_didik->nama,
+            $a->peserta_didik->nisn,
+            $a->kokurikuler?->uraian_deskripsi,
+        ])->all();
+        $nama = clean('Kokurikuler ' . $anggota->first()->rombongan_belajar->nama) . '.xlsx';
+        return Excel::download(new TemplateKokurikuler($baris, $semester_id), $nama);
+    }
+    public function pratinjau_kokurikuler(){
+        return $this->imporKokurikuler(false);
+    }
+    public function impor_kokurikuler(){
+        return $this->imporKokurikuler(true);
+    }
+    /** Pratinjau dan simpan membaca ulang berkasnya: teks kiriman browser tidak pernah dipakai. */
+    private function imporKokurikuler(bool $simpan){
+        $semester_id = $this->semesterWali();
+        $this->cekSemesterHalaman($semester_id);
+        $this->cekSemesterKokurikuler($semester_id);
+        $this->validasiBerkas();
+        $impor = app(ImporKokurikuler::class);
+        $hasil = $impor->periksa(request()->file('berkas')->getRealPath(), $this->anggotaWali($semester_id)->load('kokurikuler'), $semester_id);
+        return $this->jawabImpor($impor, $hasil, $simpan);
+    }
+    private function validasiBerkas(): void{
         request()->validate(
             ['berkas' => 'required|file|max:2048'],
             [
@@ -363,8 +407,8 @@ class WalasController extends Controller
                 'berkas.max' => 'Ukuran berkas maksimal 2 MB.',
             ]
         );
-        $impor = app(ImporKetidakhadiran::class);
-        $hasil = $impor->periksa(request()->file('berkas')->getRealPath(), $this->anggotaWali($semester_id), $semester_id, request()->boolean('kosong_nol'));
+    }
+    private function jawabImpor(ImporKetidakhadiran|ImporKokurikuler $impor, array $hasil, bool $simpan){
         if(isset($hasil['tolak'])){
             return response()->json([
                 'color' => 'error',
@@ -676,6 +720,7 @@ class WalasController extends Controller
         return $data;
     }
     private function simpan_kokurikuler(){
+        $this->cekSemesterKokurikuler(request()->semester_id); // sudah diisi semester aktif oleh kunciKeWali()
         return $this->simpanCatatanWali('kokurikuler');
     }
     private function simpan_catatan_walas(){

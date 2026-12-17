@@ -31,7 +31,9 @@ def jumlah(aksi,a):
 SIMPAN=list(isian([AR1]))
 
 # --- Wali kelas sah
-for aksi in SIMPAN:
+# Kokurikuler baru ada di semester >= 20251 (periode uji ini 20221); jalur suksesnya di uji_kokurikuler.py
+kosongkan(); sebelum=semua(); st,d=simpan(tok['wali'],'kokurikuler',[AR1]); cek('wali simpan kokurikuler sebelum 20251 ditolak 403',st==403 and semua()==sebelum,(st,str(d)[:200]))
+for aksi in [a for a in SIMPAN if a!='kokurikuler']:
     kosongkan(); st,d=simpan(tok['wali'],aksi,[AR1])
     cek(f'wali simpan {aksi} siswanya',st==200 and d['color']=='success' and jumlah(aksi,AR1)==1,(st,str(d)[:200]))
     kosongkan(); st,d=simpan(tok['wali'],aksi,[AR1],sek=Bs['sek'])
