@@ -1,9 +1,13 @@
 <?php
 set_time_limit(0);
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Str;
+use App\Models\CapaianPembelajaran;
+use Rap2hpoutre\FastExcel\FastExcel;
 use App\Models\Semester;
 use App\Models\Setting;
 use App\Models\Sekolah;
@@ -232,7 +236,9 @@ function prepare_send($str){
     return rawurlencode(base64_encode(gzcompress(encryptor(serialize($str)))));
 }
 function prepare_receive($str){
-    return unserialize(decryptor(gzuncompress(base64_decode(rawurldecode($str)))));
+    // Isi yang sah selalu teks JSON.
+    $hasil = unserialize(decryptor(gzuncompress(base64_decode(rawurldecode($str)))), ['allowed_classes' => false]);
+    return is_string($hasil) ? $hasil : '';
 }
 function encryptor($str){
     return $str;
@@ -504,61 +510,123 @@ function status_kenaikan($status){
     }
     return $status_teks;
 }
+function safe_substr($val, $maxLen){
+    if ($val === null) return null;
+    $str = trim((string)$val);
+    if ($str === '') return $str;
+    return function_exists('mb_substr') ? mb_substr($str, 0, $maxLen, 'UTF-8') : substr($str, 0, $maxLen);
+}
+function ensure_erapor_schema_widened(){
+    static $widened = null;
+    if ($widened !== null) return $widened;
+    $widened = false;
+    try {
+        $col = DB::selectOne("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = 'ref' AND table_name = 'mst_wilayah' AND column_name = 'kode_bps'");
+        if ($col && isset($col->character_maximum_length) && (int)$col->character_maximum_length >= 10) {
+            $widened = true;
+        } else {
+            DB::statement("ALTER TABLE ref.mst_wilayah ALTER COLUMN kode_bps TYPE character varying(10)");
+            $widened = true;
+        }
+    } catch (\Throwable $e) {
+        \Log::warning('Auto-widen ref.mst_wilayah.kode_bps skipped: ' . $e->getMessage());
+        $widened = false;
+    }
+    return $widened;
+}
 function update_wilayah($wilayah){
+    static $knownKodeWilayah = [];
+    $bpsMaxLen = ensure_erapor_schema_widened() ? 10 : 7;
+    $kodeWilayah = safe_substr($wilayah->kode_wilayah, 8);
+    $mstKode = safe_substr($wilayah->mst_kode_wilayah ?? null, 8);
+
+    // Root wilayah (000000) atau nilai kosong/self-reference harus null agar lolos FK ref_mst_wilayah_mst_kode_wilayah_foreign
+    if ($kodeWilayah === '000000' || $mstKode === '' || $mstKode === $kodeWilayah) {
+        $mstKode = null;
+    }
+
+    if ($mstKode !== null && !isset($knownKodeWilayah[$mstKode])) {
+        $parentExists = DB::table('ref.mst_wilayah')->where('kode_wilayah', $mstKode)->exists();
+        if (!$parentExists) {
+            if ($mstKode === '000000') {
+                MstWilayah::updateOrCreate(
+                    ['kode_wilayah' => '000000'],
+                    [
+                        'nama' => 'Indonesia',
+                        'id_level_wilayah' => 0,
+                        'mst_kode_wilayah' => null,
+                        'negara_id' => 'ID',
+                        'asal_wilayah' => null,
+                        'kode_bps' => null,
+                        'kode_dagri' => null,
+                        'kode_keu' => null,
+                        'deleted_at' => null,
+                        'last_sync' => now(),
+                    ]
+                );
+                $knownKodeWilayah['000000'] = true;
+            } else {
+                // Parent tidak ada di ref.mst_wilayah dan tidak tersedia di rantai parrent_recursive
+                $mstKode = null;
+            }
+        } else {
+            $knownKodeWilayah[$mstKode] = true;
+        }
+    }
+
     $data = MstWilayah::updateOrCreate(
         [
-            'kode_wilayah' => $wilayah->kode_wilayah,
+            'kode_wilayah' => $kodeWilayah,
         ],
         [
             'nama' => $wilayah->nama,
             'id_level_wilayah' => $wilayah->id_level_wilayah,
-            'mst_kode_wilayah' => $wilayah->mst_kode_wilayah,
-            'negara_id' => $wilayah->negara_id,
-            'asal_wilayah' => $wilayah->asal_wilayah,
-            'kode_bps' => $wilayah->kode_bps,
-            'kode_dagri' => $wilayah->kode_dagri,
-            'kode_keu' => $wilayah->kode_keu,
-            'deleted_at' => $wilayah->expired_date,
-            'last_sync' => $wilayah->last_sync,
+            'mst_kode_wilayah' => $mstKode,
+            'negara_id' => safe_substr($wilayah->negara_id, 2),
+            'asal_wilayah' => safe_substr($wilayah->asal_wilayah, 8),
+            'kode_bps' => safe_substr($wilayah->kode_bps, $bpsMaxLen),
+            'kode_dagri' => safe_substr($wilayah->kode_dagri, 10),
+            'kode_keu' => safe_substr($wilayah->kode_keu, 10),
+            'deleted_at' => $wilayah->expired_date ?? null,
+            'last_sync' => $wilayah->last_sync ?? now(),
         ]
     );
+    $knownKodeWilayah[$kodeWilayah] = true;
     return $data;
 }
 function proses_wilayah($wilayah, $recursive){
     if(!$recursive){
-        update_wilayah($wilayah);
-    } else {
-        $kecamatan = NULL;
-        $kabupaten = NULL;
-        $provinsi = NULL;
-        if($wilayah->id_level_wilayah == 4){
-            if($wilayah->parrent_recursive){
-                if($wilayah->parrent_recursive->parrent_recursive){
-                    if($wilayah->parrent_recursive->parrent_recursive->parrent_recursive){
-                        $provinsi = update_wilayah($wilayah->parrent_recursive->parrent_recursive->parrent_recursive);
-                        $kabupaten = update_wilayah($wilayah->parrent_recursive->parrent_recursive);
-                        $kecamatan = update_wilayah($wilayah->parrent_recursive);
-                        $desa = update_wilayah($wilayah);
-                    }
-                }
-            }
-        } else {
-            $kecamatan = $wilayah->nama;
-            if($wilayah->parrent_recursive){
-                $kabupaten = $wilayah->parrent_recursive->nama;
-                if($wilayah->parrent_recursive->parrent_recursive){
-                    $provinsi = update_wilayah($wilayah->parrent_recursive->parrent_recursive);
-                    $kabupaten = update_wilayah($wilayah->parrent_recursive);
-                    $kecamatan = update_wilayah($wilayah);
-                }
-            }
-        }
-        return [
-            'kecamatan' => $kecamatan,
-            'kabupaten' => $kabupaten,
-            'provinsi' => $provinsi,
-        ];
+        return update_wilayah($wilayah);
     }
+    $chain = [];
+    $curr = $wilayah;
+    $depth = 0;
+    while ($curr && $depth < 10) {
+        $chain[] = $curr;
+        $curr = $curr->parrent_recursive ?? null;
+        $depth++;
+    }
+    // Proses dari leluhur paling atas (negara/provinsi) ke bawah (desa) agar FK parent selalu tersedia
+    $chain = array_reverse($chain);
+    $kecamatan = NULL;
+    $kabupaten = NULL;
+    $provinsi = NULL;
+    foreach ($chain as $node) {
+        $saved = update_wilayah($node);
+        $level = (int)($node->id_level_wilayah ?? 0);
+        if ($level === 1) {
+            $provinsi = $saved;
+        } elseif ($level === 2) {
+            $kabupaten = $saved;
+        } elseif ($level === 3) {
+            $kecamatan = $saved;
+        }
+    }
+    return [
+        'kecamatan' => $kecamatan,
+        'kabupaten' => $kabupaten,
+        'provinsi' => $provinsi,
+    ];
 }
 function array_to_object($array) {
    $obj = new stdClass();
@@ -578,7 +646,13 @@ function array_to_object($array) {
 function simpan_ptk($data){
     if($data){
         $data = array_to_object($data);
-        proses_wilayah($data->wilayah, TRUE);
+        try {
+            if(isset($data->wilayah)){
+                proses_wilayah($data->wilayah, TRUE);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('proses_wilayah gagal pada simpan_ptk (' . ($data->nama ?? '-') . '): ' . $e->getMessage());
+        }
         $random = Str::random(6);
         $data->email = ($data->email) ? $data->email : strtolower($random).'@erapor-smk.net';
         $data->email = strtolower($data->email);
@@ -594,7 +668,7 @@ function simpan_ptk($data){
                 'nama' 					=> $data->nama,
                 'nuptk' 				=> $data->nuptk,
                 'nip' 					=> $data->nip,
-                'nik' 					=> $data->nik,
+                'nik' 					=> safe_substr($data->nik, 16),
                 'jenis_kelamin' 		=> $data->jenis_kelamin,
                 'tempat_lahir' 			=> $data->tempat_lahir,
                 'tanggal_lahir' 		=> $data->tanggal_lahir,
@@ -606,10 +680,10 @@ function simpan_ptk($data){
                 'rt' 					=> $data->rt,
                 'rw' 					=> $data->rw,
                 'desa_kelurahan' 		=> $data->desa_kelurahan,
-                'kecamatan' 			=> $data->wilayah->nama,
-                'kode_wilayah'			=> $data->kode_wilayah,
-                'kode_pos'				=> ($data->kode_pos) ? $data->kode_pos : 0,
-                'no_hp'					=> ($data->no_hp) ? $data->no_hp : 0,
+                'kecamatan' 			=> $data->wilayah->nama ?? '-',
+                'kode_wilayah'			=> safe_substr($data->kode_wilayah, 8),
+                'kode_pos'				=> ($data->kode_pos) ? safe_substr($data->kode_pos, 5) : 0,
+                'no_hp'					=> ($data->no_hp) ? safe_substr($data->no_hp, 20) : 0,
                 'email' 				=> $data->email,
                 'is_dapodik'			=> 1,
                 'last_sync'				=> Carbon::now()->subDays(30),
@@ -806,31 +880,43 @@ function insert_mata_pelajaran($data){
 function simpan_pembelajaran($data){
     $data = array_to_object($data);
     $find = RombonganBelajar::find($data->rombongan_belajar_id);
-    simpan_ptk($data->ptk_terdaftar);
+    if (!$find) {
+        $trashed = RombonganBelajar::withTrashed()->find($data->rombongan_belajar_id);
+        $mapelLabel = $data->nama_mata_pelajaran ?? ($data->mata_pelajaran_id ?? '-');
+        if ($trashed) {
+            throw new \RuntimeException("Rombongan belajar ({$data->rombongan_belajar_id}) berstatus terhapus di e-Rapor untuk mapel {$mapelLabel}.");
+        }
+        throw new \RuntimeException("Rombongan belajar ({$data->rombongan_belajar_id}) belum ada di e-Rapor untuk mapel {$mapelLabel} (sinkronkan Rombongan Belajar terlebih dahulu).");
+    }
+    $ptkId = null;
+    if (!empty($data->ptk_terdaftar)) {
+        simpan_ptk($data->ptk_terdaftar);
+        $ptkId = $data->ptk_terdaftar->ptk_id ?? null;
+    }
     insert_mata_pelajaran($data->mata_pelajaran);
-    if($find){
-        Pembelajaran::withTrashed()->updateOrCreate(
-            [
-                'pembelajaran_id' => $data->pembelajaran_id
-            ],
-            [
-                'pembelajaran_id_dapodik' => $data->pembelajaran_id,
-                'induk_pembelajaran_id' => $data->induk_pembelajaran_id,
-                'semester_id' => $data->semester_id,
-                'sekolah_id'				=> request()->sekolah_id,
-                'rombongan_belajar_id'		=> $data->rombongan_belajar_id,
-                'guru_id'					=> $data->ptk_terdaftar->ptk_id,
-                'mata_pelajaran_id'			=> $data->mata_pelajaran_id,
-                'nama_mata_pelajaran'		=> $data->nama_mata_pelajaran,
-                'kkm'						=> 0,
-                'is_dapodik'				=> 1,
-                'last_sync'					=> Carbon::now()->subDays(30),
-                'deleted_at'                => NULL,
-            ]
-        );
+    Pembelajaran::withTrashed()->updateOrCreate(
+        [
+            'pembelajaran_id' => $data->pembelajaran_id
+        ],
+        [
+            'pembelajaran_id_dapodik' => $data->pembelajaran_id,
+            'induk_pembelajaran_id' => $data->induk_pembelajaran_id,
+            'semester_id' => $data->semester_id,
+            'sekolah_id'				=> request()->sekolah_id,
+            'rombongan_belajar_id'		=> $data->rombongan_belajar_id,
+            'guru_id'					=> $ptkId,
+            'mata_pelajaran_id'			=> $data->mata_pelajaran_id,
+            'nama_mata_pelajaran'		=> $data->nama_mata_pelajaran,
+            'kkm'						=> 0,
+            'is_dapodik'				=> 1,
+            'last_sync'					=> Carbon::now()->subDays(30),
+            'deleted_at' => NULL,
+        ]
+    );
+    if (!empty($data->sub_mapel) && is_iterable($data->sub_mapel)) {
         foreach($data->sub_mapel as $sup){
             simpan_pembelajaran($sup);
-        }    
+        }
     }
 }
 function simpan_anggota_rombel($data, $deleted_at){
@@ -850,7 +936,12 @@ function simpan_anggota_rombel($data, $deleted_at){
     );
 }
 function simpan_pd_keluar($data){
+    $data = array_to_object($data);
     simpan_pd($data, now());
+    AnggotaRombel::where('sekolah_id', request()->sekolah_id)
+        ->where('semester_id', request()->semester_id)
+        ->where('peserta_didik_id', $data->peserta_didik_id)
+        ->delete();
     PdKeluar::updateOrCreate(
         [
             'peserta_didik_id' => $data->peserta_didik_id,
@@ -862,13 +953,66 @@ function simpan_pd_keluar($data){
         ]
     );
 }
+function simpan_reconcile_pd_aktif($data){
+    $data = array_to_object($data);
+    $rawIds = isset($data->active_ids) ? (array) $data->active_ids : [];
+    $activeIds = array_values(array_filter($rawIds, fn($id) => is_string($id) && $id !== ''));
+    if (empty($activeIds)) {
+        return 0;
+    }
+    $sekolahId = request()->sekolah_id;
+    $semesterId = $data->semester_id ?? request()->semester_id;
+    if (!$sekolahId || !$semesterId) {
+        return 0;
+    }
+    return AnggotaRombel::where('sekolah_id', $sekolahId)
+        ->where('semester_id', $semesterId)
+        ->whereHas('rombongan_belajar', function($q) use ($sekolahId, $semesterId){
+            $q->where('sekolah_id', $sekolahId)
+                ->where('semester_id', $semesterId)
+                ->where('jenis_rombel', 1);
+        })
+        ->whereNotIn('peserta_didik_id', $activeIds)
+        ->delete();
+}
+function simpan_reconcile_anggota_ekskul($data){
+    $data = array_to_object($data);
+    $rawIds = isset($data->active_ids) ? (array) $data->active_ids : [];
+    $activeIds = array_values(array_filter($rawIds, fn($id) => is_string($id) && $id !== ''));
+    $allowEmpty = !empty($data->allow_empty);
+    if (empty($activeIds) && !$allowEmpty) {
+        return 0;
+    }
+    $sekolahId = request()->sekolah_id;
+    $semesterId = $data->semester_id ?? request()->semester_id;
+    if (!$sekolahId || !$semesterId) {
+        return 0;
+    }
+    $query = AnggotaRombel::where('sekolah_id', $sekolahId)
+        ->where('semester_id', $semesterId)
+        ->whereHas('rombongan_belajar', function($q) use ($sekolahId, $semesterId){
+            $q->where('sekolah_id', $sekolahId)
+                ->where('semester_id', $semesterId)
+                ->where('jenis_rombel', 51);
+        });
+    if (!empty($activeIds)) {
+        $query->whereNotIn('anggota_rombel_id', $activeIds);
+    }
+    return $query->delete();
+}
 function simpan_pd_aktif($data){
     $data = array_to_object($data);
     simpan_pd($data, NULL);
+    PdKeluar::where('peserta_didik_id', $data->peserta_didik_id)
+        ->where('semester_id', request()->semester_id)
+        ->delete();
 }
 function simpan_peserta_didik_aktif($data){
     $data = array_to_object($data);
     simpan_pd($data, NULL);
+    PdKeluar::where('peserta_didik_id', $data->peserta_didik_id)
+        ->where('semester_id', request()->semester_id)
+        ->delete();
 }
 function simpan_pd($data, $deleted_at){
     static $pekerjaan_ids = null;
@@ -878,7 +1022,11 @@ function simpan_pd($data, $deleted_at){
     
     $wilayah = NULL;
     if(isset($data->wilayah)){
-        $wilayah = proses_wilayah($data->wilayah, TRUE);
+        try {
+            $wilayah = proses_wilayah($data->wilayah, TRUE);
+        } catch (\Throwable $e) {
+            \Log::warning('proses_wilayah gagal pada simpan_pd (' . ($data->nama ?? '-') . '): ' . $e->getMessage());
+        }
     }
     $kecamatan = NULL;
     if($wilayah){
@@ -898,7 +1046,7 @@ function simpan_pd($data, $deleted_at){
             'nama' 				=> $data->nama,
             'no_induk' 			=> (isset($data->registrasi_peserta_didik) && $data->registrasi_peserta_didik->nipd) ? $data->registrasi_peserta_didik->nipd : 0,
             'nisn' 				=> $data->nisn,
-            'nik'               => $data->nik,
+            'nik'               => safe_substr($data->nik, 16),
             'jenis_kelamin' 	=> ($data->jenis_kelamin) ?? 0,
             'tempat_lahir' 		=> ($data->tempat_lahir) ?? 0,
             'tanggal_lahir' 	=> $data->tanggal_lahir,
@@ -910,13 +1058,13 @@ function simpan_pd($data, $deleted_at){
             'rw' 				=> ($data->rw) ?? 0,
             'desa_kelurahan' 	=> ($data->desa_kelurahan) ?? 0,
             'kecamatan' 		=> $kecamatan,
-            'kode_pos' 			=> ($data->kode_pos) ?? 0,
-            'no_telp' 			=> ($data->nomor_telepon_rumah) ?? 0,
-            'no_hp' 			=> ($data->nomor_telepon_seluler) ?? 0,
+            'kode_pos' 			=> ($data->kode_pos) ? safe_substr($data->kode_pos, 5) : 0,
+            'no_telp' 			=> ($data->nomor_telepon_rumah) ? safe_substr($data->nomor_telepon_rumah, 20) : 0,
+            'no_hp' 			=> ($data->nomor_telepon_seluler) ? safe_substr($data->nomor_telepon_seluler, 20) : 0,
             'sekolah_asal' 		=> (isset($data->registrasi_peserta_didik)) ? $data->registrasi_peserta_didik->sekolah_asal : 0,
             'diterima' 			=> (isset($data->registrasi_peserta_didik)) ? $data->registrasi_peserta_didik->tanggal_masuk_sekolah : NULL,
             'diterima_kelas'    => ($data->diterima_dikelas ?? false) ? (($data->diterima_dikelas->rombongan_belajar ?? false) ? $data->diterima_dikelas->rombongan_belajar->nama : NULL) : NULL,
-            'kode_wilayah' 		=> $data->kode_wilayah,
+            'kode_wilayah' 		=> safe_substr($data->kode_wilayah, 8),
             'email' 			=> $data->email,
             'nama_ayah' 		=> ($data->nama_ayah) ?? 0,
             'nama_ibu' 			=> ($data->nama_ibu_kandung) ?? 0,
@@ -924,7 +1072,7 @@ function simpan_pd($data, $deleted_at){
             'kerja_ibu' 		=> (isset($data->pekerjaan_id_ibu) && in_array($data->pekerjaan_id_ibu, $pekerjaan_ids)) ? $data->pekerjaan_id_ibu : 1,
             'nama_wali' 		=> ($data->nama_wali) ?? 0,
             'alamat_wali' 		=> ($data->alamat_jalan) ?? 0,
-            'telp_wali' 		=> ($data->nomor_telepon_seluler) ?? 0,
+            'telp_wali' 		=> ($data->nomor_telepon_seluler) ? safe_substr($data->nomor_telepon_seluler, 20) : 0,
             'kerja_wali' 		=> (isset($data->pekerjaan_id_wali) && in_array($data->pekerjaan_id_wali, $pekerjaan_ids)) ? $data->pekerjaan_id_wali : 1,
             'active' 			=> 1,
             'last_sync' => Carbon::now()->subDays(30),
@@ -979,28 +1127,28 @@ function simpan_dudi($data){
             'dudi_id_dapodik' => $data->dudi_id,
             'sekolah_id'		=> request()->sekolah_id,
             'nama'				=> $data->nama,
-            'bidang_usaha_id'	=> $data->bidang_usaha_id,
+            'bidang_usaha_id'	=> safe_substr($data->bidang_usaha_id, 10),
             'nama_bidang_usaha'	=> '-',
             'alamat_jalan'		=> $data->alamat_jalan,
             'rt'				=> $data->rt,
             'rw'				=> $data->rw,
             'nama_dusun'		=> $data->nama_dusun,
             'desa_kelurahan'	=> $data->desa_kelurahan,
-            'kode_wilayah'		=> $data->kode_wilayah,
-            'kode_pos'			=> $data->kode_pos,
+            'kode_wilayah'		=> safe_substr($data->kode_wilayah, 8),
+            'kode_pos'			=> safe_substr($data->kode_pos, 5),
             'lintang'			=> $data->lintang,
             'bujur'				=> $data->bujur,
-            'nomor_telepon'		=> $data->nomor_telepon,
-            'nomor_fax'			=> $data->nomor_fax,
+            'nomor_telepon'		=> safe_substr($data->nomor_telepon, 20),
+            'nomor_fax'			=> safe_substr($data->nomor_fax, 20),
             'email'				=> $data->email,
             'website'			=> $data->website,
-            'npwp'				=> $data->npwp,
+            'npwp'				=> safe_substr($data->npwp, 15),
             'last_sync' => Carbon::now()->subDays(30),
             'deleted_at' => NULL,
         ]
     );
     foreach($data->mou as $mou){
-        $dudi->nama_bidang_usaha = $mou->nama_bidang_usaha;
+        $dudi->nama_bidang_usaha = safe_substr($mou->nama_bidang_usaha, 40) ?? '-';
         $dudi->save();
         Mou::withTrashed()->updateOrCreate(
             [
@@ -1017,13 +1165,13 @@ function simpan_dudi($data){
                 'tanggal_mulai'		=> $mou->tanggal_mulai,
                 'tanggal_selesai'	=> ($mou->tanggal_selesai) ? $mou->tanggal_selesai : date('Y-m-d'),
                 'nama_dudi'			=> $mou->nama_dudi,
-                'npwp_dudi'			=> $mou->npwp_dudi,
-                'nama_bidang_usaha'	=> $mou->nama_bidang_usaha,
-                'telp_kantor'		=> $mou->telp_kantor,
-                'fax'				=> $mou->fax,
+                'npwp_dudi'			=> safe_substr($mou->npwp_dudi, 15),
+                'nama_bidang_usaha'	=> safe_substr($mou->nama_bidang_usaha, 40) ?? '-',
+                'telp_kantor'		=> safe_substr($mou->telp_kantor, 20),
+                'fax'				=> safe_substr($mou->fax, 20),
                 'contact_person'	=> $mou->contact_person,
-                'telp_cp'			=> $mou->telp_cp,
-                'jabatan_cp'		=> $mou->jabatan_cp,
+                'telp_cp'			=> safe_substr($mou->telp_cp, 20),
+                'jabatan_cp'		=> safe_substr($mou->jabatan_cp, 40),
                 'last_sync' => Carbon::now()->subDays(30),
                 'deleted_at' => NULL,
             ]
@@ -1109,4 +1257,153 @@ function simpan_cek_sekolah($data){
     $data = array_to_object($data);
     $sekolah = Sekolah::find($data->sekolah_id);
     return $sekolah;
+}
+
+function hitung_data_erapor($table, $sekolah_id, $semester_id = null){
+    $sekolah = \App\Models\Sekolah::find($sekolah_id);
+    if(!$sekolah) return 0;
+
+    switch($table){
+        case 'ptk':
+            $ptkQuery = $sekolah->ptk()->where('is_dapodik', 1);
+            if (\Illuminate\Support\Facades\Schema::hasTable('ptk_keluar')) {
+                $ptkQuery->whereDoesntHave('ptk_keluar');
+            }
+            return $ptkQuery->count();
+        case 'rombel':
+        case 'rombongan_belajar':
+            return \App\Models\RombonganBelajar::where('sekolah_id', $sekolah_id)
+                ->where('semester_id', $semester_id)
+                ->whereIn('jenis_rombel', [1, 8, 9, 16])->count();
+        case 'pd_aktif':
+        case 'peserta_didik_aktif':
+            return \App\Models\PesertaDidik::whereHas('anggota_rombel', fn($q) => 
+                $q->where('semester_id', $semester_id)->whereHas('rombongan_belajar', fn($r) => 
+                    $r->where('sekolah_id', $sekolah_id)->where('jenis_rombel', 1)
+                )
+            )->whereDoesntHave('pd_keluar', fn($q) => $q->where('semester_id', $semester_id))->count();
+        case 'pd_keluar':
+        case 'peserta_didik_keluar':
+            return \App\Models\PesertaDidik::whereHas('pd_keluar', fn($q) => $q->where('semester_id', $semester_id))->count();
+        case 'anggota_matpil':
+            return \App\Models\AnggotaRombel::where('semester_id', $semester_id)->whereHas('rombongan_belajar', fn($r) => 
+                $r->where('sekolah_id', $sekolah_id)->where('jenis_rombel', 16)
+            )->count();
+        case 'pembelajaran':
+            return \App\Models\Pembelajaran::where('semester_id', $semester_id)->whereHas('rombongan_belajar', fn($r) => 
+                $r->where('sekolah_id', $sekolah_id)
+            )->count();
+        case 'ekskul':
+        case 'ekstrakurikuler':
+            return \App\Models\Ekstrakurikuler::where('semester_id', $semester_id)->where('sekolah_id', $sekolah_id)->count();
+        case 'anggota_ekskul':
+            return \App\Models\AnggotaRombel::where('semester_id', $semester_id)->whereHas('rombongan_belajar', fn($r) => 
+                $r->where('sekolah_id', $sekolah_id)->where('jenis_rombel', 51)
+            )->count();
+        case 'dudi':
+            return \App\Models\Dudi::where('sekolah_id', $sekolah_id)->count();
+        default:
+            return 0;
+    }
+}
+
+/**
+ * Insert-only self-healing for ref.capaian_pembelajaran when empty on fresh installs.
+ */
+function ensure_cp_defaults(): void
+{
+    if (CapaianPembelajaran::exists()) {
+        return;
+    }
+
+    try {
+        Cache::lock('ensure_cp_defaults_lock', 120)->block(15, function () {
+            if (CapaianPembelajaran::exists()) {
+                return;
+            }
+
+            if (!MataPelajaran::exists()) {
+                Artisan::call('db:seed', ['--class' => 'MataPelajaranSeeder', '--force' => true]);
+            }
+
+            $cpTemplate = public_path('templates/ref_cp_2.xlsx');
+            if (is_file($cpTemplate)) {
+                $nextCpId = (CapaianPembelajaran::max('cp_id') ?? 0) + 1;
+                (new FastExcel)->import($cpTemplate, function ($line) use (&$nextCpId) {
+                    if (empty($line['no']) || empty($line['mata_pelajaran_id'])) {
+                        return;
+                    }
+                    if (!MataPelajaran::find($line['mata_pelajaran_id'])) {
+                        return;
+                    }
+                    $exists = CapaianPembelajaran::where([
+                        'mata_pelajaran_id' => $line['mata_pelajaran_id'],
+                        'fase' => $line['fase'] ?? null,
+                        'elemen' => $line['elemen'] ?? null,
+                        'deskripsi' => $line['deskripsi'] ?? null,
+                    ])->exists();
+                    if (!$exists) {
+                        $cpId = CapaianPembelajaran::where('cp_id', $line['no'])->exists() ? $nextCpId++ : $line['no'];
+                        CapaianPembelajaran::create([
+                            'cp_id' => $cpId,
+                            'mata_pelajaran_id' => $line['mata_pelajaran_id'],
+                            'fase' => $line['fase'] ?? null,
+                            'elemen' => $line['elemen'] ?? null,
+                            'deskripsi' => $line['deskripsi'] ?? null,
+                            'created_at' => Carbon::create('2022', '07', '01', '00', '00', '01'),
+                            'updated_at' => Carbon::now(),
+                            'last_sync' => Carbon::now(),
+                            'is_dir' => 1,
+                        ]);
+                        if ($cpId >= $nextCpId) {
+                            $nextCpId = $cpId + 1;
+                        }
+                    }
+                });
+            }
+
+            MataPelajaran::firstOrCreate(
+                ['mata_pelajaran_id' => 800001000],
+                [
+                    'nama' => 'Praktik Kerja Lapangan',
+                    'pilihan_sekolah' => '1',
+                    'pilihan_buku' => '0',
+                    'pilihan_kepengawasan' => '0',
+                    'pilihan_evaluasi' => '0',
+                    'jurusan_id' => null,
+                    'created_at' => '2023-08-12 21:56:13',
+                    'updated_at' => '2023-08-12 21:58:34',
+                    'deleted_at' => null,
+                    'last_sync' => '2023-07-13 21:58:34',
+                ]
+            );
+
+            $pklTemplate = public_path('templates/ref_cp_pkl.xlsx');
+            if (is_file($pklTemplate)) {
+                $nextPklId = (CapaianPembelajaran::max('cp_id') ?? 0) + 1;
+                (new FastExcel)->import($pklTemplate, function ($line) use (&$nextPklId) {
+                    if (empty($line['mata_pelajaran_id']) || !MataPelajaran::find($line['mata_pelajaran_id'])) {
+                        return;
+                    }
+                    CapaianPembelajaran::firstOrCreate(
+                        [
+                            'mata_pelajaran_id' => $line['mata_pelajaran_id'],
+                            'fase' => $line['fase'] ?? null,
+                            'elemen' => $line['elemen'] ?? null,
+                            'deskripsi' => $line['deskripsi'] ?? null,
+                        ],
+                        [
+                            'cp_id' => $nextPklId++,
+                            'created_at' => Carbon::create('2022', '07', '01', '00', '00', '01'),
+                            'updated_at' => Carbon::now(),
+                            'last_sync' => Carbon::now(),
+                            'is_dir' => 1,
+                        ]
+                    );
+                });
+            }
+        });
+    } catch (\Throwable $e) {
+        Log::warning('ensure_cp_defaults failed: ' . $e->getMessage());
+    }
 }

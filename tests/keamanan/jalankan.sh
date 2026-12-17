@@ -17,7 +17,7 @@ PG_BIN="${PG_BIN:-$(dirname "$(command -v pg_ctl || true)")}"
 PYTHON="${PYTHON:-python}"
 PG_PORT="${UJI_PG_PORT:-55432}"
 APP_PORT="${UJI_APP_PORT:-8765}"
-for p in "$PG_PORT" "$APP_PORT" 9911 9912 9913 9914 9915; do
+for p in "$PG_PORT" "$APP_PORT" 8766 8767 8768 9911 9912 9913 9914 9915; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "Berhenti: port $p sedang dipakai."; exit 1; fi
 done
 
@@ -81,7 +81,7 @@ PYTHONPATH="$D" "$PYTHON" "$D/cek_server.py" "$FX" || exit 1
 
 AREA="backup foto_cover pd rombel ttd setting prakerin dashboard"
 NILAI="status_penilaian kunci_rombel generate_nilai detil_penilaian"
-PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran kokurikuler catatan_walas walas leger tu cetak}"
+PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran kokurikuler catatan_walas walas leger tu sinkron cetak}"
 for n in $PILIH; do
   case "$n" in
     periode) jalan periode uji_periode.py ;;
@@ -93,6 +93,17 @@ for n in $PILIH; do
     catatan_walas) jalan catatan_walas uji_catatan_walas.py ;;
     walas)   jalan walas uji_walas.py ;;
     leger)   jalan leger uji_leger.py ;;
+    sinkron)
+      # Saklar & daftar IP dibaca dari lingkungan server, jadi tiap keadaan punya server sendiri.
+      server(){ local port="$1"; shift
+        (cd public && exec env "$@" php -d variables_order=EGPCS -S "127.0.0.1:$port" "$D/router_ip.php") >>"$KERJA/serve.log" 2>&1 & PID+=($!)
+        for i in $(seq 1 60); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break; sleep 0.5; done; }
+      server 8766 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS= SYNC_TRUSTED_PROXIES=
+      server 8767 SYNC_SENSITIF_AKTIF=true SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=
+      server 8768 SYNC_SENSITIF_AKTIF=false SYNC_ALLOWED_IPS=203.0.113.0/30 SYNC_TRUSTED_PROXIES=10.42.0.0/16
+      export UJI_URL_NYALA=http://127.0.0.1:8766 UJI_URL_IP=http://127.0.0.1:8767 UJI_URL_PROXY=http://127.0.0.1:8768
+      export UJI_LOG="$KERJA/serve.log"
+      jalan sinkron uji_sinkron.py ;;
     ui)  # opsional: butuh "npm install" di tests/keamanan/ui; hasilnya dibaca manual
       pulih; echo "== tampilan per role (ui)"; node "$D/ui/ui.js" || GAGAL=1 ;;
     cetak)

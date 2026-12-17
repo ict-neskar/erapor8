@@ -82,7 +82,7 @@ class SettingController extends Controller
                 'semester_id' => semester_id(),
                 'semester' => Semester::whereHas('tahun_ajaran', function($query){
                     $query->where('periode_aktif', 1);
-                })->orderBy('semester_id', 'DESC')->get(),
+                })->orderBy('semester_id', 'DESC')->take(4)->get(),
                 'tanggal_rapor' => get_setting('tanggal_rapor', request()->sekolah_id, request()->semester_id),
                 'tanggal_rapor_kelas_akhir' => get_setting('tanggal_rapor_kelas_akhir', request()->sekolah_id, request()->semester_id),
                 'kepala_sekolah' => ($sekolah->kepala_sekolah) ? $sekolah->kepala_sekolah->guru_id : $sekolah->guru_id,
@@ -907,8 +907,7 @@ class SettingController extends Controller
                 } else {
                     $user->removeRole($p5Role, request()->periode_aktif);
                 }
-                $find_mapel_pkl = Pembelajaran::where('guru_id', $d->guru_id)->where('semester_id', request()->semester_id)->where('mata_pelajaran_id', 800001000)->first();
-                if($find_mapel_pkl){
+                if($this->hasMapelPkl($d->guru_id, request()->semester_id)){
                     if(!$user->hasRole($pembimbingRole, request()->periode_aktif)){
                         $user->addRole($pembimbingRole, request()->periode_aktif);
                     }
@@ -939,6 +938,16 @@ class SettingController extends Controller
             ];
         }
         return $data;
+    }
+    private function hasMapelPkl($guruId, $semesterId): bool
+    {
+        return Pembelajaran::where('semester_id', $semesterId)
+            ->where('mata_pelajaran_id', 800001000)
+            ->where(function($query) use ($guruId){
+                $query->where('guru_id', $guruId)
+                    ->orWhere('guru_pengajar_id', $guruId);
+            })
+            ->exists();
     }
     private function generate_pd(){
         $insert = 0;
