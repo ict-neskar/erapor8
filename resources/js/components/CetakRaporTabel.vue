@@ -2,6 +2,7 @@
 // Tabel Cetak Rapor satu kelas + tombol "Unduh semua (ZIP)".
 // Dipakai halaman Wali Kelas (walas/cetak-rapor) dan Admin (cetak-rapor-kelas) supaya isinya selalu sama.
 import { buatZipPdf } from '@/utils/zipPdf'
+import { bukaCetak, bukaUrl, tautanCetak } from '@/utils/cetak'
 
 const props = defineProps({
   siswa: { type: Array, default: () => [] },
@@ -11,21 +12,33 @@ const props = defineProps({
 })
 
 // Kolom dokumen = satu sumber untuk tombol per siswa DAN tombol "Unduh semua (ZIP)".
+// Dokumen bertanda { jenis, param } dibuka lewat tautan bertanda tangan (hak diperiksa server, semester ikut ditandatangani);
+// dokumen bertanda { url } masih memakai alamat biasa.
 const dokumen = computed(() => {
   const f = props.form
+  const pd = item => ({ peserta_didik_id: item.peserta_didik_id })
   const akademik = f.is_new_ppa
-    ? item => `/cetak/rapor-akademik/${item.peserta_didik_id}/${f.sekolah_id}/${f.semester_id}`
+    ? { jenis: 'rapor-akademik', param: pd }
     : (f.merdeka || f.is_ppa)
-      ? item => `/cetak/rapor-nilai-akhir/${item.anggota_rombel.anggota_rombel_id}/${f.sekolah_id}/${f.semester_id}`
-      : item => `/cetak/rapor-semester/${item.peserta_didik_id}/${f.sekolah_id}/${f.semester_id}`
+      ? { jenis: 'rapor-nilai-akhir', param: item => ({ anggota_rombel_id: item.anggota_rombel.anggota_rombel_id }) }
+      : { url: item => `/cetak/rapor-semester/${item.peserta_didik_id}/${f.sekolah_id}/${f.semester_id}` }
   return [
-    { kunci: 'depan', label: 'Halaman Depan', warna: 'success', url: item => `/cetak/rapor-cover/${item.peserta_didik_id}/${f.sekolah_id}/${f.semester_id}` },
-    { kunci: 'akademik', label: 'Rapor Akademik', warna: 'warning', url: akademik },
+    { kunci: 'depan', label: 'Halaman Depan', warna: 'success', jenis: 'rapor-cover', param: pd },
+    { kunci: 'akademik', label: 'Rapor Akademik', warna: 'warning', ...akademik },
     f.rapor_pts && { kunci: 'pts', label: 'Rapor Tengah Semester', warna: 'primary', url: item => `/cetak/rapor-tengah-semester/${item.peserta_didik_id}/${f.semester_id}` },
     f.merdeka && !f.is_new_ppa && { kunci: 'p5', label: 'Rapor P5', warna: 'info', url: item => `/cetak/rapor-p5/${item.anggota_rombel.anggota_rombel_id}/${f.semester_id}` },
-    { kunci: 'pendukung', label: 'Dokumen Pendukung', warna: 'error', url: item => `/cetak/rapor-pelengkap/${item.peserta_didik_id}/${f.sekolah_id}/${f.semester_id}` },
+    { kunci: 'pendukung', label: 'Dokumen Pendukung', warna: 'error', jenis: 'rapor-pelengkap', param: pd },
   ].filter(Boolean)
 })
+
+const galatCetak = ref('')
+const alamatDokumen = async (doc, item) => doc.url
+  ? doc.url(item)
+  : tautanCetak(doc.jenis, { ...doc.param(item), semester_id: props.form.semester_id })
+const bukaDokumen = async (doc, item) => {
+  if (doc.url) return bukaUrl(doc.url(item))
+  galatCetak.value = (await bukaCetak(doc.jenis, { ...doc.param(item), semester_id: props.form.semester_id })) || ''
+}
 
 // ── Unduh semua siswa jadi satu ZIP (PDF tetap satu berkas per siswa) ──
 // PDF diambil satu per satu dari alamat cetak yang sama dengan tombol per siswa, lalu dirakit di browser:
@@ -48,7 +61,7 @@ const unduhZip = async doc => {
       const item = siswa[i]
       zip.value.sekarang = item.nama
       try {
-        const res = await fetch(doc.url(item), { credentials: 'same-origin' })
+        const res = await fetch(await alamatDokumen(doc, item), { credentials: 'same-origin' })
         const jenis = res.headers.get('content-type') || ''
         if (!res.ok || !jenis.includes('pdf')) throw new Error(`HTTP ${res.status}`)
         berkas[i] = {
@@ -116,13 +129,15 @@ const unduhZip = async doc => {
             <ProfileSiswa :item="item" />
           </td>
           <td class="text-center" v-for="doc in dokumen" :key="doc.kunci">
-            <VBtn size="x-large" icon="tabler-file-type-pdf" :color="doc.warna" variant="text" :href="doc.url(item)"
-              target="_blank" />
+            <VBtn size="x-large" icon="tabler-file-type-pdf" :color="doc.warna" variant="text" @click="bukaDokumen(doc, item)" />
           </td>
         </tr>
       </tbody>
     </VTable>
   </template>
+  <VSnackbar :model-value="!!galatCetak" color="error" :timeout="6000" @update:model-value="galatCetak = ''">
+    {{ galatCetak }}
+  </VSnackbar>
   <VDialog v-model="hasilZip.tampil" max-width="480">
     <VCard>
       <VCardTitle class="pt-4">Unduh ZIP</VCardTitle>

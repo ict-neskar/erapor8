@@ -201,6 +201,8 @@ class MonitoringController extends Controller
         return response()->json($data);
     }
     private function get_rombel(){
+        // Daftar rombel hanya untuk Administrator / Waka Kurikulum pada semester yang diminta.
+        abort_unless($this->punyaRoleSemester(['admin', 'waka'], (string) request()->semester_id), 403, 'Hanya Administrator dan Waka Kurikulum pada semester ini yang boleh membuka data ini.');
         $data = RombonganBelajar::where(function($query){
             $query->where('semester_id', request()->semester_id);
             // Sekolah akun yang login, bukan kiriman klien
@@ -217,6 +219,8 @@ class MonitoringController extends Controller
         $rombel = RombonganBelajar::where('sekolah_id', request()->user()->sekolah_id)
             ->find(request()->rombongan_belajar_id);
         abort_unless($rombel, 404, 'Rombongan belajar tidak ditemukan.');
+        // Role dicek pada semester rombel itu sendiri, bukan semester kiriman klien.
+        abort_unless($this->punyaRoleSemester(['admin', 'waka'], $rombel->semester_id), 403, 'Hanya Administrator dan Waka Kurikulum pada semester rombel ini yang boleh membuka data ini.');
         $data = PesertaDidik::withWhereHas('anggota_rombel', function($query){
             $query->where('rombongan_belajar_id', request()->rombongan_belajar_id);
         })->orderByRaw('LOWER(nama) ASC')->get();

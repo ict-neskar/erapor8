@@ -19,6 +19,7 @@ use App\Http\Controllers\PklController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\TranskripController;
 use App\Http\Controllers\TtdGuruController;
+use App\Http\Controllers\CetakTautanController;
 
 Route::group(['prefix' => 'auth'], function () {
     Route::get('semester', [AuthController::class, 'semester']);
@@ -216,6 +217,8 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::post('/setelan', [TtdGuruController::class, 'setelan']);
         Route::post('/hapus', [TtdGuruController::class, 'hapus']);
     });
+    // Tautan cetak bertanda tangan untuk /cetak/rapor-* dan /cetak/sertifikat (hak diperiksa di sini)
+    Route::post('/cetak/tautan', [CetakTautanController::class, 'buat']);
     Route::group(['prefix' => 'monitoring'], function () {
         Route::get('/', [MonitoringController::class, 'index']);
         Route::post('/get-data', [MonitoringController::class, 'get_data']);

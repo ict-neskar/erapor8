@@ -1,4 +1,5 @@
 <script setup>
+import { bukaCetak } from '@/utils/cetak'
 definePage({
   meta: {
     action: 'read',
@@ -106,12 +107,14 @@ const kesimpulanUkk = (item) => {
   }
   return predikat;
 }
-const generateLink = (item) => {
-  var link_cetak = null
-  if (item.nilai_ukk.nilai) {
-    link_cetak = `/cetak/sertifikat/${item.nilai_ukk.anggota_rombel_id}/${item.nilai_ukk.rencana_ukk_id}`
-  }
-  return link_cetak
+// Sertifikat dibuka lewat tautan bertanda tangan (hak diperiksa server).
+const bisaCetak = (item) => !!item.nilai_ukk.nilai
+const cetakSertifikat = async (item) => {
+  const galat = await bukaCetak('sertifikat', {
+    anggota_rombel_id: item.nilai_ukk.anggota_rombel_id,
+    rencana_ukk_id: item.nilai_ukk.rencana_ukk_id,
+  })
+  if (galat) window.alert(galat)
 }
 const confirmClose = async () => {
   form.value.data = 'rencana'
@@ -182,8 +185,7 @@ const confirmClose = async () => {
                 </td>
                 <td>{{ kesimpulanUkk(siswa) }}</td>
                 <td class="text-center">
-                  <VBtn prepend-icon="tabler-printer" color="success" size="small" :href="generateLink(siswa)"
-                    target="_blank" v-if="generateLink(siswa)">Cetak</VBtn>
+                  <VBtn prepend-icon="tabler-printer" color="success" size="small" @click="cetakSertifikat(siswa)" v-if="bisaCetak(siswa)">Cetak</VBtn>
                 </td>
               </tr>
             </tbody>

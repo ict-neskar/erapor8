@@ -1,4 +1,5 @@
 <script setup>
+import { bukaCetak } from '@/utils/cetak'
 import { Indonesian } from "flatpickr/dist/l10n/id.js";
 const dateConfig = ref({
   locale: Indonesian,
@@ -350,12 +351,14 @@ const kesimpulanUkk = (item) => {
   }
   return predikat;
 }
-const generateLink = (item) => {
-  var link_cetak = null
-  if (item.nilai_ukk.nilai) {
-    link_cetak = `/cetak/sertifikat/${item.nilai_ukk.anggota_rombel_id}/${item.nilai_ukk.rencana_ukk_id}`
-  }
-  return link_cetak
+// Sertifikat dibuka lewat tautan bertanda tangan (hak diperiksa server).
+const bisaCetak = (item) => !!item.nilai_ukk.nilai
+const cetakSertifikat = async (item) => {
+  const galat = await bukaCetak('sertifikat', {
+    anggota_rombel_id: item.nilai_ukk.anggota_rombel_id,
+    rencana_ukk_id: item.nilai_ukk.rencana_ukk_id,
+  })
+  if (galat) window.alert(galat)
 }
 </script>
 
@@ -575,8 +578,7 @@ const generateLink = (item) => {
                   <td class="text-center">{{ siswa.nilai_ukk?.nilai }}</td>
                   <td>{{ kesimpulanUkk(siswa) }}</td>
                   <td class="text-center">
-                    <VBtn prepend-icon="tabler-printer" color="success" size="small" :href="generateLink(siswa)"
-                      target="_blank" v-if="generateLink(siswa)">Cetak</VBtn>
+                    <VBtn prepend-icon="tabler-printer" color="success" size="small" @click="cetakSertifikat(siswa)" v-if="bisaCetak(siswa)">Cetak</VBtn>
                   </td>
                 </template>
               </tr>

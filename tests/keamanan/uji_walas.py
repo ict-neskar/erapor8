@@ -91,8 +91,13 @@ for aksi in BACA:
     st,d=lihat(tok['wali'],aksi,sek=Bs['sek'],guru=Bs['guru']); cek(f'{aksi}: sekolah_id kiriman diabaikan',not bocor(d),(st,str(d)[:200]))
     for u in ['admin','waka','guru','tu','siswa','adminB',None]:
         st,d=lihat(tok.get(u),aksi,guru=A['guru']); cek(f'{u or "tanpa login"} lihat {aksi} ditolak',st==(401 if u is None else 403),(st,str(d)[:100]))
-    st,d=lihat(tok['bekas'],aksi,sem=LALU,guru=G['bekas']); cek(f'bekas wali lihat {aksi} 403',st==403,(st,str(d)[:100]))
-    st,d=lihat(tok['wali'],aksi,sem=LALU); cek(f'wali lihat {aksi} semester lain 422',st==422,(st,str(d)[:100]))
+    if aksi=='cetak-rapor':
+        # Cetak Rapor boleh untuk semester yang dipilih saat login, asal wali kelas di semester itu (uji lengkap: uji_cetak_semester.py)
+        st,d=lihat(tok['bekas'],aksi,sem=LALU,guru=G['bekas']); cek('bekas wali cetak-rapor semester lalu 200, hanya rombel lamanya',st==200 and 'siswa lalu' in str(d).lower() and 'siswa a' not in str(d).lower(),(st,str(d)[:200]))
+        st,d=lihat(tok['wali'],aksi,sem=LALU); cek('wali tanpa role di semester lalu: cetak-rapor 403',st==403,(st,str(d)[:100]))
+    else:
+        st,d=lihat(tok['bekas'],aksi,sem=LALU,guru=G['bekas']); cek(f'bekas wali lihat {aksi} 403',st==403,(st,str(d)[:100]))
+        st,d=lihat(tok['wali'],aksi,sem=LALU); cek(f'wali lihat {aksi} semester lain 422',st==422,(st,str(d)[:100]))
 
 def anggota(t,**lain): return req('POST','/api/walas/get-data',t,{'data':'anggota-pkl','dudi_id':DUDI,**identitas(),**lain})
 st,d=anggota(tok['wali']); cek('wali anggota PKL: hanya siswanya',st==200 and 'siswa a' in str(d).lower() and not bocor(d),(st,str(d)[:200]))

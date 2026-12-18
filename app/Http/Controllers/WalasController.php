@@ -35,7 +35,8 @@ class WalasController extends Controller
         $aksi = str_replace('_', '-', (string) request()->aksi); // Catatan Wali mengirim 'catatan_walas'
         abort_unless(in_array($aksi, self::BACA, true), 404);
         // Wali rombel matpil (jenis 16) hanya punya halaman Unduh Leger.
-        $rombel = $this->kunciKeWali($aksi === 'unduh-legger' && request()->pilihan);
+        // Cetak Rapor boleh untuk semester yang dipilih saat login (selama wali kelas di semester itu); aksi lain hanya semester aktif.
+        $rombel = $this->kunciKeWali($aksi === 'unduh-legger' && request()->pilihan, $aksi === 'cetak-rapor');
         abort_unless($rombel, 404, 'Rombongan belajar wali kelas tidak ditemukan.');
         $function = str_replace('-', '_', $aksi);
         $data = $this->{$function}();
@@ -65,9 +66,13 @@ class WalasController extends Controller
      * Hanya wali kelas pada periode aktif. Guru, sekolah dan semester yang dipakai query diambil dari akun & server,
      * menimpa apa pun kiriman browser. Mengembalikan rombel wali kelas ini (null bila belum ada).
      */
-    private function kunciKeWali(bool $pilihan = false){
-        $semester_id = $this->semesterWali($pilihan ? 'pilihan' : 'wali');
-        $this->cekSemesterHalaman($semester_id);
+    private function kunciKeWali(bool $pilihan = false, bool $semesterDipilih = false){
+        if($semesterDipilih){
+            $semester_id = $this->semesterCetak();
+        } else {
+            $semester_id = $this->semesterWali($pilihan ? 'pilihan' : 'wali');
+            $this->cekSemesterHalaman($semester_id);
+        }
         $user = request()->user();
         abort_unless($user->guru_id && $user->sekolah_id, 403, 'Akun ini tidak terhubung dengan data guru.');
         request()->merge([
@@ -325,6 +330,13 @@ class WalasController extends Controller
     private function semesterWali(string $role = 'wali'): string{
         abort_unless($this->punyaRolePeriodeAktif($role), 403, 'Hanya wali kelas pada periode aktif yang boleh membuka dan mengisi data ini.');
         return Semester::where('periode_aktif', 1)->value('semester_id');
+    }
+    /** Semester kiriman klien untuk Cetak Rapor: harus ada dan akun ini wali kelas pada semester itu. */
+    private function semesterCetak(): string{
+        $semester_id = (string) request()->semester_id;
+        abort_unless(Semester::whereKey($semester_id)->exists(), 422, 'Semester tidak dikenal.');
+        abort_unless($this->punyaRoleSemester('wali', $semester_id), 403, 'Hanya wali kelas pada semester ini yang boleh mencetak rapor.');
+        return $semester_id;
     }
     private function anggotaWali(string $semester_id){
         $user = request()->user();
