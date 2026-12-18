@@ -21,7 +21,9 @@ for u in ['admin','waka']:
     st,d=req('POST','/api/monitoring/get-data',T,{'data':'rombel','semester_id':'20221','sekolah_id':Bs['sek']}); cek('get-data rombel: sekolah_id kiriman diabaikan',st==200 and [r['nama'] for r in d]==['XII A'],str(d)[:200])
     st,d=req('POST','/api/monitoring/get-data',T,{'data':'siswa','rombongan_belajar_id':Bs['rombel']}); cek('get-data siswa rombel sekolah lain 404',st==404,(st,str(d)[:200]))
     st,d=req('POST','/api/monitoring/get-data',T,{'data':'siswa','rombongan_belajar_id':A['rombel']}); cek('get-data siswa sendiri',st==200 and len(d['data_siswa'])==1,str(d)[:200])
-    for n,p in [('PDF transkrip',f"/cetak/transkrip-nilai/{A['pd']}/{A['sek']}"),('PDF halaman depan',f"/cetak/rapor-cover/{A['pd']}/{A['sek']}/20221"),('PDF rapor akademik',f"/cetak/rapor-akademik/{A['pd']}/{A['sek']}/20221"),('PDF dokumen pendukung',f"/cetak/rapor-pelengkap/{A['pd']}/{A['sek']}/20221"),('Excel kelas',f"/downloads/transkrip-nilai/{A['sek']}/{A['rombel']}"),('Excel siswa',f"/downloads/transkrip-nilai-siswa/{A['sek']}/{A['pd']}")]:
+    def sah(jenis,**k):  # rapor: hanya lewat tautan bertanda tangan dari /api/cetak/tautan
+        st,d=req('POST','/api/cetak/tautan',T,{'jenis':jenis,'peserta_didik_id':A['pd'],'semester_id':'20221',**k}); return d['url'] if st==200 else f'/tautan-gagal-{st}'
+    for n,p in [('PDF transkrip',f"/cetak/transkrip-nilai/{A['pd']}/{A['sek']}"),('PDF halaman depan',sah('rapor-cover')),('PDF rapor akademik',sah('rapor-akademik')),('PDF dokumen pendukung',sah('rapor-pelengkap')),('Excel kelas',f"/downloads/transkrip-nilai/{A['sek']}/{A['rombel']}"),('Excel siswa',f"/downloads/transkrip-nilai-siswa/{A['sek']}/{A['pd']}")]:
         st,c,ct=req('GET',p,T,raw=True); cek(n,st==200 and (c[:4]==b'%PDF' if n.startswith('PDF') else c[:2]==b'PK'),(st,ct,c[:150]))
     st,c,ct=req('GET',f"/downloads/transkrip-nilai-template/{A['sek']}/{A['rombel']}/12-1",T,raw=True)
     cek('unduh template',st==200 and c[:2]==b'PK',(st,c[:150]))

@@ -372,6 +372,10 @@
     "bentukPenilaian": true,
     "dataCapaian": true,
     "buatZipPdf": true,
-    "unduhBerkas": true
+    "unduhBerkas": true,
+    "bukaCetak": true,
+    "bukaUrl": true,
+    "pesanGalat": true,
+    "tautanCetak": true
   }
 }

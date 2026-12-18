@@ -1,4 +1,5 @@
 <script setup>
+import { bukaCetak } from '@/utils/cetak'
 definePage({
   meta: {
     action: 'read',
@@ -27,8 +28,9 @@ onMounted(async () => {
     },
   })
 })
-const cetakPkl = (peserta_didik_id, pkl_id) => {
-  window.open(`/cetak/rapor-pkl/${peserta_didik_id}/${pkl_id}/${$user.guru_id}/${$semester.semester_id}`, `_blank`);
+const cetakPkl = async (peserta_didik_id, pkl_id) => {
+  const galat = await bukaCetak('rapor-pkl', { peserta_didik_id, pkl_id, semester_id: $semester.semester_id })
+  if (galat) window.alert(galat)
 }
 </script>
 <template>

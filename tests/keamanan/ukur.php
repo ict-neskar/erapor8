@@ -7,7 +7,9 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if (!getenv('PERTAHANKAN_PENANDA')) Illuminate\Support\Facades\Cache::forget('s3_gambar_mati');
 $t = microtime(true);
 ob_start();
-$res = $kernel->handle(Illuminate\Http\Request::create("/cetak/rapor-cover/{$fx['A']['pd']}/{$fx['A']['sek']}/20221"));
+// Rute cetak wajib bertanda tangan: buat tautan relatif seperti yang diberikan /api/cetak/tautan.
+$url = Illuminate\Support\Facades\URL::temporarySignedRoute('rapor-cover-new', now()->addMinutes(5), ['peserta_didik_id' => $fx['A']['pd'], 'sekolah_id' => $fx['A']['sek'], 'semester_id' => '20221'], false);
+$res = $kernel->handle(Illuminate\Http\Request::create($url));
 $body = ob_get_clean() . $res->getContent();
 $pesan = isset($res->exception) && $res->exception ? substr($res->exception->getMessage(), 0, 150) : '';
 printf("HASIL HTTP %d | %.1f dtk | pdf=%s | gambar=%d | penanda_mati=%s %s\n", $res->getStatusCode(), microtime(true) - $t,
