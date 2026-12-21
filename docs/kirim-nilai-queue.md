@@ -34,3 +34,27 @@ Linux (Supervisor), `/etc/supervisor/conf.d/erapor-worker.conf`:
 Docker: jalankan container kedua dari image yang sama dengan command di atas (atau tambahkan proses worker pada s6).
 Windows (paket eRaporSMK): daftarkan perintah di atas sebagai layanan (mis. NSSM) atau Task Scheduler "saat startup".
 Cek antrean: `php artisan queue:failed`.
+
+## Kubernetes (deployment tsukuru)
+Manifest: `apps/neskar/erapor8/deployment-queue-worker.yaml` di repo tsukuru, terdaftar di `kustomization.yaml`.
+Deployment `erapor8-queue-worker` (1 replica, tanpa Service/Ingress/port):
+- Image dan tag sama dengan `web-app`; baris image memakai marker `$imagepolicy` yang sama (`neskar-erapor8:web-app`),
+  jadi Flux `ImageUpdateAutomation` mengubah keduanya sekaligus pada rilis berikutnya. Tidak ada langkah pipeline tambahan.
+- `envFrom` Secret `web-app-secrets` dan PVC `erapor8-storage-pvc` sama dengan web. `QUEUE_CONNECTION=database` dan `AUTOMIGRATE=false`
+  ditetapkan eksplisit; migration tetap dijalankan dari sisi web.
+- `command: php artisan queue:work --timeout=3600 --tries=1 --sleep=3` menimpa ENTRYPOINT image (nginx/php-fpm), sehingga
+  php menjadi PID 1 dan menerima SIGTERM langsung. `queue:work` lalu menyelesaikan job berjalan sebelum berhenti.
+  `terminationGracePeriodSeconds: 120`; job yang lebih lama dari itu akan di-SIGKILL, kunci rombelnya baru lepas otomatis
+  setelah 1 jam (atau saat tombol ditekan lagi), dan Kirim Data berikutnya melanjutkan matev yang belum terkirim.
+- `LOG_CHANNEL=stderr` agar log keluar ke `kubectl logs` (web menulis ke file di PVC).
+- Strategi `Recreate`: tidak ada dua worker bersamaan saat rollout. `queue:restart` manual tidak perlu: tiap rilis image
+  membuat pod worker baru.
+
+Apply (Flux yang menerapkan setelah merge; manual bila perlu):
+
+    kubectl apply -k apps/neskar/erapor8      # tambahkan --dry-run=client untuk uji
+    kubectl -n neskar-erapor8 rollout status deploy/erapor8-queue-worker
+    kubectl -n neskar-erapor8 logs deploy/erapor8-queue-worker -f | grep KirimNilai
+
+Catatan: merge manifest ini ke `main` tsukuru hanya setelah image yang berisi job ini dirilis dan migration-nya berjalan
+(tabel `jobs` harus ada), kalau tidak worker akan crash-loop.
