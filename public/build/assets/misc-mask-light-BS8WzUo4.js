@@ -1,0 +1,1 @@
+import{a2 as i,bc as o,$ as l}from"./main-eqm83I3C.js";const m=(e,t,n,u,s=!1)=>{const a=i(),{global:r}=o();return l(()=>r.name.value==="light"?a.skin==="bordered"&&s?n:e:r.name.value==="dark"?a.skin==="bordered"&&s?u:t:e)},k="/build/assets/misc-mask-dark-D4eSvDKH.png",f="/build/assets/misc-mask-light-7GUBPWb3.png";export{k as a,f as b,m as u};

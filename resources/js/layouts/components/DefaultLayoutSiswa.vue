@@ -2,10 +2,14 @@
 // Kerangka portal peserta didik (dipilih di layouts/default.vue): menu di atas, tanpa menu samping pegawai.
 import UserProfile from '@/layouts/components/UserProfile.vue'
 import { useLogout } from '@/composables/useLogout'
+import { $sekolah } from '@/utils/mixins'
 import { namaRapi } from '@/utils/siswa'
 
 const userData = useCookie('userData')
 const keluar = useLogout()
+const LOGO_BAWAAN = '/images/logo/logo-small.png'
+// Logo dari Pengaturan Umum; dipakai logo bawaan bila kosong atau berkasnya tidak ada lagi
+const logo = ref($sekolah?.logo_sekolah ? `/storage/images/${$sekolah.logo_sekolah}` : LOGO_BAWAAN)
 const MENU = [
   ['/', 'Beranda'],
   ['/siswa/biodata', 'Biodata'],
@@ -20,8 +24,8 @@ const MENU = [
       <header class="ps-kepala">
         <div class="ps-kepala__isi">
           <RouterLink to="/" class="ps-kepala__merek">
-            <span class="ps-kepala__logo"><VIcon icon="tabler-book" size="20" color="white" /></span>
-            <span><strong>ERAPOR</strong><span class="ps-kecil">Portal peserta didik</span></span>
+            <img :src="logo" alt="" class="ps-kepala__logo" @error="logo = LOGO_BAWAAN">
+            <span><strong>e-Rapor SMK</strong><span class="ps-kecil">Portal peserta didik</span></span>
           </RouterLink>
           <nav aria-label="Menu utama" class="ps-kepala__menu">
             <RouterLink v-for="[jalur, judul] in MENU" :key="jalur" :to="jalur">{{ judul }}</RouterLink>
