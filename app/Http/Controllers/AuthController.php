@@ -343,6 +343,15 @@ class AuthController extends Controller
                 ],
             ];
         }
+        // Portal peserta didik (Beranda, Biodata, Nilai, Teman Sekelas): setiap akun peserta didik, di semester mana pun ia login (role 'siswa' tercatat per semester).
+        if($user->peserta_didik_id){
+            $siswa[] = [
+                'action' => 'read',
+                'subject' => 'Nilai_Saya'
+            ];
+        }
+        // Banding nilai & perubahan biodata dari portal peserta didik
+        $tanggapan = $user->hasRole(['admin', 'wali'], $semester->nama) ? [['action' => 'read', 'subject' => 'Tanggapan_Siswa']] : [];
         // Cetak Rapor Kelas & Transkrip Nilai: Administrator dan Waka Kurikulum.
         // Tata Usaha hanya Transkrip Nilai (lihat, PDF, Excel).
         $pengelolaRapor = [];
@@ -365,7 +374,7 @@ class AuthController extends Controller
                 ],
             ];
         }
-        $userAbility = array_filter(array_merge($general, $pengelolaRapor, $admin, $tu, $guru, $waka, $wali, $pilihan, $kaprog, $projek, $internal, $pembina_ekskul, $pembimbing, $siswa));
+        $userAbility = array_filter(array_merge($general, $tanggapan, $pengelolaRapor, $admin, $tu, $guru, $waka, $wali, $pilihan, $kaprog, $projek, $internal, $pembina_ekskul, $pembimbing, $siswa));
         $roles = $user->roles()->wherePivot('team_id', $team->id)->get()->pluck('display_name')->toArray();
         //$roles = $user->roles->unique()->pluck('display_name')->toArray();
         $sekolah = $user->sekolah;

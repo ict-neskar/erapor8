@@ -36,4 +36,6 @@ simpan=lambda v: req('POST','/api/transkrip/nilai',T,{'peserta_didik_id':pd,'nil
 st,d=simpan(95); m=lihat()
 cek('Edit Nilai pilihan tidak mengubah konsentrasi',st==200 and n('Pilihan Uji','manual').get('12-1')==95 and not n('Konsentrasi Uji','manual'),(st,d,m))
 st,d=simpan(None); m=lihat(); cek('isian dikosongkan: kembali ke nilai rapor',st==200 and not n('Pilihan Uji','manual') and n('Pilihan Uji').get('12-1')==92,(st,d,m))
+# Jangan tinggalkan mapel tanpa kelompok: rangkaian berikutnya mencetak rapor siswa yang sama.
+sql(f"delete from nilai_akhir where anggota_rombel_id in ('{ar}','{arp}'); delete from pembelajaran where rombongan_belajar_id in ('{rb}','{rp}'); delete from anggota_rombel where anggota_rombel_id='{arp}'; delete from rombongan_belajar where rombongan_belajar_id='{rp}'")
 total()

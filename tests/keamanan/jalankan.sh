@@ -81,7 +81,7 @@ PYTHONPATH="$D" "$PYTHON" "$D/cek_server.py" "$FX" || exit 1
 
 AREA="backup foto_cover pd rombel ttd setting prakerin dashboard"
 NILAI="status_penilaian kunci_rombel generate_nilai detil_penilaian"
-PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran kokurikuler catatan_walas walas leger transkrip cetak_semester tu sinkron cetak}"
+PILIH="${*:-periode akses akun $AREA $NILAI ketidakhadiran kokurikuler catatan_walas walas leger transkrip cetak_semester nilai_saya tu sinkron cetak}"
 for n in $PILIH; do
   case "$n" in
     periode) jalan periode uji_periode.py ;;
@@ -94,6 +94,7 @@ for n in $PILIH; do
     walas)   jalan walas uji_walas.py ;;
     leger)   jalan leger uji_leger.py ;;
     transkrip) jalan transkrip uji_transkrip.py ;;
+    nilai_saya) jalan nilai_saya uji_nilai_saya.py ;;
     cetak_semester) jalan cetak_semester uji_cetak_semester.py ;;
     sinkron)
       # Saklar & daftar IP dibaca dari lingkungan server, jadi tiap keadaan punya server sendiri.
