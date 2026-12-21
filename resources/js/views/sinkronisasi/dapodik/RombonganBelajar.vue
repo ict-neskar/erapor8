@@ -121,7 +121,8 @@ const fetchStatus = async () => {
   const ids = items.value.map(i => i.rombongan_belajar_id)
   if (!ids.length) return
   try {
-    const res = await $api('/sinkronisasi/status-kirim-nilai', { query: { rombongan_belajar_id: ids } })
+    // Akhiran [] wajib: tanpa itu PHP hanya membaca id terakhir
+    const res = await $api('/sinkronisasi/status-kirim-nilai', { query: { 'rombongan_belajar_id[]': ids } })
     const sebelumnya = Object.keys(statusKirim.value).filter(sedangProses)
     statusKirim.value = res || {}
     // Ada yang baru selesai: muat ulang tabel agar jumlah matev terkirim ikut diperbarui
