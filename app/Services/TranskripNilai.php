@@ -19,6 +19,10 @@ use PDF;
  *  - rombel Kurikulum Merdeka → kompetensi_id 4, rombel K13 → kompetensi_id 1 (pengetahuan).
  * Mapel digabung per mata_pelajaran_id (nama & kelompok diambil dari semester terakhir). Bila siswa mengulang kelas,
  * semester yang lebih baru menimpa semester lama untuk kolom yang sama.
+ * Mapel pilihan (rombel 16) bisa memakai mata_pelajaran_id yang sama dengan konsentrasi keahlian (rombel 1), mis.
+ * "Mata Pelajaran Pilihan TKJ" & "Teknik Komputer dan Jaringan". Bila keduanya ada di semester yang sama, mapel pilihan
+ * menjadi baris sendiri dengan mata_pelajaran_id NEGATIF (di hasil layanan ini, Edit Nilai, template impor, dan
+ * transkrip_nilai_manual).
  * Nilai isian Admin (tabel transkrip_nilai_manual, lewat Edit Nilai / impor Excel) mengisi sel kosong atau menimpa
  * nilai rapor HANYA di transkrip — nilai rapor (nilai_akhir) tidak pernah diubah.
  * Dipakai bersama oleh PDF (CetakController::transkrip_nilai) dan Excel (TranskripNilaiExport).
@@ -55,7 +59,7 @@ class TranskripNilai
             ->whereNull('p.deleted_at')
             ->whereNull('r.deleted_at')
             ->select([
-                'a.peserta_didik_id', 'r.semester_id', 'r.tingkat', 's.semester as semester_ke', 'k.nama_kurikulum',
+                'a.peserta_didik_id', 'r.semester_id', 'r.jenis_rombel', 'r.tingkat', 's.semester as semester_ke', 'k.nama_kurikulum',
                 'p.mata_pelajaran_id', 'p.nama_mata_pelajaran', 'p.kelompok_id', 'p.no_urut', 'g.nama_kelompok',
                 'n.kompetensi_id', 'n.nilai',
             ])
@@ -78,7 +82,7 @@ class TranskripNilai
             ->whereNull('p.deleted_at')
             ->whereNull('r.deleted_at')
             ->select([
-                'a.peserta_didik_id', 'r.tingkat', 's.semester as semester_ke',
+                'a.peserta_didik_id', 'r.jenis_rombel', 'r.tingkat', 's.semester as semester_ke',
                 'p.mata_pelajaran_id', 'p.nama_mata_pelajaran', 'p.kelompok_id', 'p.no_urut', 'g.nama_kelompok',
             ])
             ->orderBy('r.semester_id')
@@ -389,9 +393,18 @@ class TranskripNilai
         }
         $urutKolom = array_flip(array_column($kolom, 'kunci'));
 
+        $jenis = [];
+        foreach ($diharapkan->concat($baris) as $b) {
+            $jenis[(int) $b->mata_pelajaran_id][$b->tingkat . '-' . $b->semester_ke][(int) $b->jenis_rombel] = true;
+        }
+        $bentrok = array_filter($jenis, fn ($perKolom) => collect($perKolom)->contains(fn ($j) => isset($j[1], $j[16])));
+
         $mapel = [];
-        $catat = function ($b) use (&$mapel) {
-            $id = (int) $b->mata_pelajaran_id;
+        $catat = function ($b) use (&$mapel, $bentrok) {
+            $id = (int) $b->mata_pelajaran_id; // isian Admin untuk mapel pilihan sudah tersimpan negatif
+            if ((int) ($b->jenis_rombel ?? 1) === 16 && isset($bentrok[$id])) {
+                $id = -$id;
+            }
             $mapel[$id] ??= ['mata_pelajaran_id' => $id, 'rapor' => [], 'manual' => [], 'diharapkan' => []];
             $mapel[$id]['nama'] = $b->nama_mata_pelajaran ?: ($mapel[$id]['nama'] ?? '-');
             $mapel[$id]['kelompok_id'] = (int) $b->kelompok_id;
