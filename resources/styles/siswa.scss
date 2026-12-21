@@ -68,12 +68,10 @@
   }
 
   &__logo {
-    display: grid;
-    border-radius: 10px;
-    background: var(--ps-utama);
-    block-size: 36px;
-    inline-size: 36px;
-    place-items: center;
+    flex-shrink: 0;
+    block-size: 40px;
+    inline-size: 40px;
+    object-fit: contain;
   }
 
   &__menu {
