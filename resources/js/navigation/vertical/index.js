@@ -8,6 +8,7 @@ import referensi from './referensi'
 import settings from './settings'
 import sinkronisasi from './sinkronisasi'
 import ukk from './ukk'
+import tanggapanSiswa from './tanggapan-siswa'
 import wakakur from './wakakur'
 import walas from './walas'
 
@@ -22,6 +23,7 @@ export default [
   ...penilaian,
   ...ukk,
   ...projek,
+  ...tanggapanSiswa,
   ...walas,
   ...pkl,
   ...wakakur,

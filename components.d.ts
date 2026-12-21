@@ -53,6 +53,7 @@ declare module 'vue' {
     EnableOneTimePasswordDialog: typeof import('./resources/js/components/dialogs/EnableOneTimePasswordDialog.vue')['default']
     ErrorHeader: typeof import('./resources/js/components/ErrorHeader.vue')['default']
     FotoCoverAtur: typeof import('./resources/js/components/FotoCoverAtur.vue')['default']
+    FotoRaporDialog: typeof import('./resources/js/components/FotoRaporDialog.vue')['default']
     FotoSiswaPanel: typeof import('./resources/js/components/FotoSiswaPanel.vue')['default']
     I18n: typeof import('./resources/js/@core/components/I18n.vue')['default']
     ImporCatatan: typeof import('./resources/js/components/ImporCatatan.vue')['default']
