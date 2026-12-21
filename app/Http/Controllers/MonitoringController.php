@@ -10,6 +10,7 @@ use App\Models\RombonganBelajar;
 use App\Models\RencanaUkk;
 use App\Models\PraktikKerjaLapangan;
 use App\Models\PesertaDidik;
+use App\Services\PeringkatLegger;
 
 class MonitoringController extends Controller
 {
@@ -240,11 +241,8 @@ class MonitoringController extends Controller
         $data_siswa = PesertaDidik::withWhereHas('anggota_rombel', function($query){
             $query->where('rombongan_belajar_id', request()->rombongan_belajar_id);
             $query->with(['absensi']);
-        })->with(['anggota_pilihan' => function($query) use ($rombel){
+        })->with(['anggota_pilihan' => function($query){
             $query->where('semester_id', request()->semester_id);
-            $query->whereHas('rombongan_belajar', function($query) use ($rombel){
-                $query->where('jurusan_id', $rombel->jurusan_id);
-            });
         }])->orderByRaw('LOWER(nama) ASC')->get();
         $pembelajaran = Pembelajaran::withWhereHas('rombongan_belajar', function($query) use ($rombel){
             $query->where('semester_id', request()->semester_id);
@@ -260,8 +258,10 @@ class MonitoringController extends Controller
             $query->whereNotNull('no_urut');
             $query->whereNull('induk_pembelajaran_id');
         })->orderBy('kelompok_id', 'asc')->orderBy('no_urut', 'asc')->get();
+        $merdeka = ($rombel) ? merdeka($rombel->kurikulum->nama_kurikulum) : FALSE;
+        PeringkatLegger::tempel($data_siswa, $pembelajaran, (bool) $merdeka);
         $data = [
-            'merdeka' => ($rombel) ? merdeka($rombel->kurikulum->nama_kurikulum) : FALSE,
+            'merdeka' => $merdeka,
             'rombel' => $rombel,
             'data_siswa' => $data_siswa,
             'pembelajaran' => $pembelajaran,
