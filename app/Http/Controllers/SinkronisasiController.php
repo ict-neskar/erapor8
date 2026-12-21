@@ -12,6 +12,8 @@ use App\Models\CapaianPembelajaran;
 use App\Models\RombonganBelajar;
 use App\Models\Pembelajaran;
 use App\Models\MatevRapor;
+use App\Models\KirimNilaiLog;
+use App\Jobs\KirimNilaiRombelJob;
 use App\Models\SyncLog;
 use App\Models\Setting;
 use App\Models\MstWilayah;
@@ -479,94 +481,39 @@ class SinkronisasiController extends Controller
     }
     public function kirim_nilai(){
         $user = auth()->user();
-        $updater_id = getUpdaterID($user->sekolah_id, $user->sekolah->npsn, request()->semester_id, $user->email);
-        $insert = 0;
-        $nilai = 0;
-        $all_response = [];
-        try {
-            $matev_rapor = MatevRapor::with(['pembelajaran' => function($query){
-                $query->with(['all_nilai_akhir_pengetahuan', 'all_nilai_akhir_kurmer', 'deskripsi_mata_pelajaran']);
-            }])->where(function($query){
-                $query->where('rombongan_belajar_id', request()->rombongan_belajar_id);
-            })->get();
-            foreach($matev_rapor as $matev){
-                $insert++;
-                $insert_matev = $matev->toArray();
-                unset($insert_matev['status'], $insert_matev['pembelajaran']);
-                $insert_matev['last_update'] = Carbon::now()->addHour(6);
-                $insert_matev['last_sync'] = Carbon::now()->addMinutes(330);
-                $insert_matev['updater_id'] = $updater_id;
-                $insert_matev['nm_mata_evaluasi'] = Str::limit($matev->nm_mata_evaluasi, 40);
-                $response = Http::withToken(request()->token_dapodik)->post(request()->url_dapodik.'/WebService/postMatevRapor?npsn='.request()->npsn.'&semester_id='.request()->semester_id, $insert_matev);
-                if($response->successful()){
-                    $matev_dapo = $response->object();
-                    if($matev_dapo->success){
-                        $matev->status = 1;
-                        $matev->save();
-                        $params = [];
-                        if($matev->pembelajaran->all_nilai_akhir_pengetahuan->count()){
-                            foreach($matev->pembelajaran->all_nilai_akhir_pengetahuan as $nilai_akhir){
-                                $params[] = [
-                                    'nilai_id' => $nilai_akhir->nilai_akhir_id,
-                                    'id_evaluasi' => $matev->id_evaluasi,
-                                    'anggota_rombel_id' => $nilai_akhir->anggota_rombel_id,
-                                    'nilai_kognitif_angka' => $nilai_akhir->nilai,
-                                    //'a_beku' => 1,
-                                    'create_date' => Carbon::now()->timezone('UTC')->subHour(),
-                                    'last_update' => Carbon::now()->timezone('UTC'),
-                                    'soft_delete' => 0,
-                                    'last_sync' => Carbon::now()->timezone('UTC')->subMinutes(30),
-                                    'updater_id' => $updater_id,
-                                ];
-                            }
-                        } else {
-                            foreach($matev->pembelajaran->all_nilai_akhir_kurmer as $nilai_akhir){
-                                $params[] = [
-                                    'nilai_id' => $nilai_akhir->nilai_akhir_id,
-                                    'id_evaluasi' => $matev->id_evaluasi,
-                                    'anggota_rombel_id' => $nilai_akhir->anggota_rombel_id,
-                                    'nilai_kognitif_angka' => $nilai_akhir->nilai,
-                                    //'ket_kognitif' => $deskripsi,
-                                    //'a_beku' => 1,
-                                    'create_date' => Carbon::now()->timezone('UTC')->subHour(),
-                                    'last_update' => Carbon::now()->timezone('UTC'),
-                                    'soft_delete' => 0,
-                                    'last_sync' => Carbon::now()->timezone('UTC')->subMinutes(30),
-                                    'updater_id' => $updater_id,
-                                ];
-                            }
-                        }
-                        if(count($params)){
-                            foreach($params as $param){
-                                $kirim_nilai = Http::withToken(request()->token_dapodik)->post(request()->url_dapodik.'/WebService/postNilai?npsn='.request()->npsn.'&semester_id='.request()->semester_id.'&table=rapor', $param);
-                                if($kirim_nilai->successful()){
-                                    $nilai_dapo = $kirim_nilai->object();
-                                    if($nilai_dapo->success){
-                                        $nilai++;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                $all_response[] = $response;
-            }
-        } catch (\Exception $e){
-            $data = [
-                'color' => 'error',
-                'title' => 'Gagal!',
-                'text' => 'Gagal terkoneksi ke Web Services Dapodik. Silahkan periksa kembali isian Anda!',
-                'message' => $e->getMessage(),
-            ];
-            return response()->json($data);
+        $rombel = RombonganBelajar::where('rombongan_belajar_id', request()->rombongan_belajar_id)
+            ->where('sekolah_id', $user->sekolah_id)->first();
+        if(!$rombel){
+            return response()->json(['color' => 'error', 'title' => 'Gagal!', 'text' => 'Rombongan belajar tidak ditemukan.']);
         }
-        $data = [
+        // Proses yang macet (worker mati) lebih dari 1 jam dianggap gagal agar kunci rombel terlepas.
+        KirimNilaiLog::where('rombongan_belajar_id', $rombel->rombongan_belajar_id)
+            ->whereIn('status', ['menunggu', 'berjalan'])
+            ->where('updated_at', '<', now()->subHour())
+            ->update(['status' => 'gagal', 'selesai_at' => now()]);
+        try {
+            $log = KirimNilaiLog::create([
+                'rombongan_belajar_id' => $rombel->rombongan_belajar_id,
+                'sekolah_id' => $user->sekolah_id,
+                'semester_id' => request()->semester_id,
+                'kirim_ulang' => request()->boolean('kirim_ulang'),
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e){
+            return response()->json(['color' => 'warning', 'title' => 'Sedang diproses', 'text' => 'Kelas '.$rombel->nama.' sedang dalam proses pengiriman.']);
+        }
+        KirimNilaiRombelJob::dispatch($log->kirim_nilai_log_id, $user->email, $user->sekolah->npsn);
+        return response()->json([
             'color' => 'success',
-            'title' => 'Berhasil!',
-            'text' => $insert.' Mata Evaluasi dan '.$nilai.' Nilai Akhir berhasil di kirim dari kelas '.request()->nama_kelas.'!',
-            'request' => request()->all(),
-            'all_response' => $all_response,
-        ];
+            'title' => 'Diproses',
+            'text' => 'Pengiriman nilai kelas '.$rombel->nama.' dijadwalkan. Pantau progres pada kolom Status Kirim.',
+        ]);
+    }
+    public function status_kirim_nilai(){
+        $ids = (array) request()->input('rombongan_belajar_id', []);
+        $data = KirimNilaiLog::whereIn('rombongan_belajar_id', $ids)
+            ->where('sekolah_id', auth()->user()->sekolah_id)
+            ->orderBy('created_at')->get()
+            ->keyBy('rombongan_belajar_id'); // log terbaru per rombel menimpa yang lama
         return response()->json($data);
     }
     public function get_matev_rapor(){

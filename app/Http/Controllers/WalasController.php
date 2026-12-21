@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use App\Models\BudayaKerja;
 use App\Models\PesertaDidik;
 use App\Models\RombonganBelajar;
+use App\Services\PeringkatLegger;
 use App\Models\CatatanBudayaKerja;
 use App\Models\Dudi;
 use App\Models\Prakerin;
@@ -682,21 +683,16 @@ class WalasController extends Controller
                 $query->where('sekolah_id', request()->sekolah_id);
                 $query->where('guru_id', request()->guru_id);
             });
-        })->with(['anggota_pilihan' => function($query) use ($rombel){
+        })->with(['anggota_pilihan' => function($query){
             $query->where('semester_id', request()->semester_id);
-            $query->whereHas('rombongan_belajar', function($query) use ($rombel){
-                //$query->where('jenis_rombel', 16);
-                $query->where('jurusan_id', $rombel->jurusan_id);
-            });
         }])->orderByRaw('LOWER(nama) ASC')->get();
+        // Semua mapel guru wali (reguler & pilihan), sama dengan Excel; mode "pilihan" hanya rombel matpil.
         $pembelajaran = Pembelajaran::withWhereHas('rombongan_belajar', function($query){
             $query->where('semester_id', request()->semester_id);
             $query->where('sekolah_id', request()->sekolah_id);
             $query->where('guru_id', request()->guru_id);
             if(request()->pilihan){
                 $query->where('jenis_rombel', 16);
-            } else {
-                $query->where('jenis_rombel', 1);
             }
         })->with([
             'all_nilai_akhir_kurmer',
@@ -707,8 +703,10 @@ class WalasController extends Controller
             $query->whereNotNull('no_urut');
             $query->whereNull('induk_pembelajaran_id');
         })->orderBy('kelompok_id', 'asc')->orderBy('no_urut', 'asc')->get();
+        $merdeka = ($rombel) ? merdeka($rombel->kurikulum->nama_kurikulum) : FALSE;
+        PeringkatLegger::tempel($data_siswa, $pembelajaran, (bool) $merdeka);
         $data = [
-            'merdeka' => ($rombel) ? merdeka($rombel->kurikulum->nama_kurikulum) : FALSE,
+            'merdeka' => $merdeka,
             'rombel' => $rombel,
             'data_siswa' => $data_siswa,
             'pembelajaran' => $pembelajaran,

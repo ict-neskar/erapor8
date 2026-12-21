@@ -2,9 +2,10 @@
 /**
  * Tabel leger nilai (dipakai /walas/unduh-legger & /monitoring/unduh-legger).
  *
- * Total & peringkat dihitung sama persis dengan Excel (App\Exports\LeggerNilaiKurmerExport):
- * total = jumlah nilai akhir (Kurikulum Merdeka: kompetensi 4, selain itu: pengetahuan),
- * peringkat urutan kompetisi (total sama = peringkat sama: 1, 1, 3), siswa tanpa nilai = "-".
+ * Total & peringkat dihitung server oleh App\Services\PeringkatLegger (juga dipakai Excel
+ * App\Exports\LeggerNilaiKurmerExport), jadi pasti sama: total = jumlah nilai akhir
+ * (Kurikulum Merdeka: kompetensi 4, selain itu: pengetahuan), peringkat urutan kompetisi
+ * (total sama = peringkat sama: 1, 1, 3), siswa tanpa nilai = "-".
  */
 const props = defineProps({
   siswa: { type: Array, required: true },
@@ -31,7 +32,6 @@ const getRerata = (nilai_p, nilai_k, rasio_p, rasio_k) => {
   const nilai_akhir = (nilai_p * getRasio(rasio_p) + nilai_k * getRasio(rasio_k)) / 100
   return isNaN(nilai_akhir) ? '-' : Math.ceil(nilai_akhir)
 }
-const angka = nilai => (nilai === '-' || nilai === null || nilai === '' || isNaN(Number(nilai))) ? null : Number(nilai)
 
 // Kolom nilai yang tampil per siswa (bentuk sama dengan tabel lama).
 const kolomNilai = siswa => {
@@ -52,28 +52,9 @@ const kolomNilai = siswa => {
   return kolom
 }
 
-// Nilai yang dijumlahkan untuk total = nilai yang dipakai Excel.
-const totalNilai = siswa => {
-  let total = 0
-  let ada = false
-  props.pembelajaran.forEach(pembelajaran => {
-    const anggota = pembelajaran.rombongan_belajar.jenis_rombel == '1' ? siswa.anggota_rombel : siswa.anggota_pilihan
-    const daftar = props.merdeka ? pembelajaran.all_nilai_akhir_kurmer : pembelajaran.all_nilai_akhir_pengetahuan
-    const nilai = angka(cariNilai(daftar, anggota))
-    if (nilai !== null) {
-      total += nilai
-      ada = true
-    }
-  })
-  return ada ? Math.round(total * 100) / 100 : null
-}
-
+// Total & peringkat datang dari server (App\Services\PeringkatLegger), tidak dihitung ulang di sini.
 const baris = computed(() => {
-  const data = props.siswa.map(siswa => ({ siswa, kolom: kolomNilai(siswa), total: totalNilai(siswa), peringkat: null }))
-  const totalUrut = data.map(item => item.total).filter(total => total !== null).sort((a, b) => b - a)
-  data.forEach(item => {
-    if (item.total !== null) item.peringkat = totalUrut.findIndex(total => total <= item.total) + 1
-  })
+  const data = props.siswa.map(siswa => ({ siswa, kolom: kolomNilai(siswa), total: siswa.total ?? null, peringkat: siswa.peringkat ?? null }))
   if (urut.value === 'peringkat') {
     // Stabil: peringkat sama tetap urut nama (data dari server sudah urut nama).
     return [...data].sort((a, b) => (a.peringkat ?? Infinity) - (b.peringkat ?? Infinity))

@@ -11,6 +11,7 @@ use App\Models\PesertaDidik;
 use App\Models\Pembelajaran;
 use App\Models\RombonganBelajar;
 use App\Models\Semester;
+use App\Services\PeringkatLegger;
 
 class LeggerNilaiKurmerExport implements FromView, ShouldAutoSize
 {
@@ -80,44 +81,32 @@ class LeggerNilaiKurmerExport implements FromView, ShouldAutoSize
      */
     private function susunBaris(Collection $data_siswa, Collection $all_pembelajaran, string $relasi_nilai): array
     {
+        // Total & peringkat dihitung oleh PeringkatLegger (sama dengan halaman Legger di web).
+        $hasil = PeringkatLegger::hitung($data_siswa, $all_pembelajaran, (bool) $this->merdeka);
         $peta_nilai = $all_pembelajaran->mapWithKeys(fn ($pembelajaran) => [
             $pembelajaran->pembelajaran_id => $pembelajaran->{$relasi_nilai}->keyBy('anggota_rombel_id'),
         ]);
         $baris = [];
         foreach ($data_siswa as $siswa) {
             $nilai = [];
-            $total = 0;
-            $ada_nilai = FALSE;
             foreach ($all_pembelajaran as $pembelajaran) {
                 $anggota = ($pembelajaran->rombongan_belajar->jenis_rombel == 1) ? $siswa->anggota_rombel : $siswa->anggota_pilihan;
                 $nilai_akhir = $anggota ? $peta_nilai[$pembelajaran->pembelajaran_id]->get($anggota->anggota_rombel_id) : NULL;
-                if ($nilai_akhir && is_numeric($nilai_akhir->nilai)) {
-                    $total += $nilai_akhir->nilai;
-                    $ada_nilai = TRUE;
-                }
                 $nilai[] = $nilai_akhir ? $nilai_akhir->nilai : '-';
             }
             $absensi = $siswa->anggota_rombel?->absensi;
+            $peringkat = $hasil[$siswa->peserta_didik_id]['peringkat'];
             $baris[] = [
                 'nama' => $siswa->nama,
                 'nisn' => $siswa->nisn,
                 'nilai' => $nilai,
-                'total' => $ada_nilai ? round($total, 2) : NULL,
-                'peringkat' => NULL,
-                'gaya' => '',
+                'total' => $hasil[$siswa->peserta_didik_id]['total'],
+                'peringkat' => $peringkat,
+                'gaya' => isset(self::WARNA_PERINGKAT[$peringkat]) ? 'background-color: ' . self::WARNA_PERINGKAT[$peringkat] : '',
                 'sakit' => $absensi ? $absensi->sakit : '-',
                 'izin' => $absensi ? $absensi->izin : '-',
                 'alpa' => $absensi ? $absensi->alpa : '-',
             ];
-        }
-        $total_urut = collect($baris)->pluck('total')->filter(fn ($total) => $total !== NULL)->sortDesc()->values();
-        foreach ($baris as $i => $item) {
-            if ($item['total'] === NULL) {
-                continue;
-            }
-            $peringkat = $total_urut->search(fn ($total) => $total <= $item['total']) + 1;
-            $baris[$i]['peringkat'] = $peringkat;
-            $baris[$i]['gaya'] = isset(self::WARNA_PERINGKAT[$peringkat]) ? 'background-color: ' . self::WARNA_PERINGKAT[$peringkat] : '';
         }
         if ($this->urut === 'peringkat') {
             // usort stabil (PHP 8): peringkat sama tetap urut nama; tanpa peringkat di bawah.
