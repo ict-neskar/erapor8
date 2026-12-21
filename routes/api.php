@@ -20,6 +20,9 @@ use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\TranskripController;
 use App\Http\Controllers\TtdGuruController;
 use App\Http\Controllers\CetakTautanController;
+use App\Http\Controllers\PortalSiswaController;
+use App\Http\Controllers\TanggapanSiswaController;
+use App\Http\Middleware\BukanSiswa;
 
 Route::group(['prefix' => 'auth'], function () {
     Route::get('semester', [AuthController::class, 'semester']);
@@ -104,7 +107,7 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
             Route::post('/hapus-anggota-rombel', [RombelController::class, 'hapus_anggota_rombel']);
             Route::post('/hapus', [RombelController::class, 'hapus']);
         });
-        Route::group(['prefix' => 'pd'], function () {
+        Route::group(['prefix' => 'pd', 'middleware' => BukanSiswa::class], function () {
             Route::get('/', [PdController::class, 'index']);
             Route::get('/detil/{id}', [PdController::class, 'show']);
             Route::post('/update', [PdController::class, 'update']);
@@ -217,6 +220,28 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::post('/unggah', [TtdGuruController::class, 'unggah']);
         Route::post('/setelan', [TtdGuruController::class, 'setelan']);
         Route::post('/hapus', [TtdGuruController::class, 'hapus']);
+    });
+    // Portal peserta didik: hanya data milik akun yang login
+    Route::group(['prefix' => 'siswa'], function () {
+        Route::get('/beranda', [PortalSiswaController::class, 'beranda']);
+        Route::get('/biodata', [PortalSiswaController::class, 'biodata']);
+        Route::post('/biodata', [PortalSiswaController::class, 'usulkan']);
+        Route::get('/nilai', [PortalSiswaController::class, 'semester']);
+        Route::get('/nilai/{semester_id}', [PortalSiswaController::class, 'nilai']);
+        Route::post('/nilai/{semester_id}/sesuai', [PortalSiswaController::class, 'sesuai']);
+        Route::post('/nilai/{semester_id}/batal', [PortalSiswaController::class, 'batal']);
+        Route::post('/nilai/{semester_id}/banding', [PortalSiswaController::class, 'banding']);
+        Route::get('/banding', [PortalSiswaController::class, 'riwayat']);
+        Route::get('/banding/{id}/foto', [PortalSiswaController::class, 'foto']);
+        Route::get('/teman', [PortalSiswaController::class, 'teman']);
+        Route::post('/bagikan-hp', [PortalSiswaController::class, 'bagikan_hp']);
+    });
+    // Banding nilai & usulan biodata: ditanggapi wali kelas (siswa kelasnya) atau admin
+    Route::group(['prefix' => 'tanggapan-siswa'], function () {
+        Route::get('/', [TanggapanSiswaController::class, 'index']);
+        Route::get('/banding/{id}/foto', [TanggapanSiswaController::class, 'foto']);
+        Route::post('/banding/{id}', [TanggapanSiswaController::class, 'banding']);
+        Route::post('/biodata/{id}', [TanggapanSiswaController::class, 'biodata']);
     });
     // Tautan cetak bertanda tangan untuk /cetak/rapor-* dan /cetak/sertifikat (hak diperiksa di sini)
     Route::post('/cetak/tautan', [CetakTautanController::class, 'buat']);

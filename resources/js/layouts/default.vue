@@ -5,12 +5,20 @@ import { switchToVerticalNavOnLtOverlayNavBreakpoint } from '@layouts/utils'
 
 const DefaultLayoutWithHorizontalNav = defineAsyncComponent(() => import('./components/DefaultLayoutWithHorizontalNav.vue'))
 const DefaultLayoutWithVerticalNav = defineAsyncComponent(() => import('./components/DefaultLayoutWithVerticalNav.vue'))
+const DefaultLayoutSiswa = defineAsyncComponent(() => import('./components/DefaultLayoutSiswa.vue'))
 const configStore = useConfigStore()
 
 // ℹ️ This will switch to vertical nav when define breakpoint is reached when in horizontal nav layout
 
 // Remove below composable usage if you are not using horizontal nav layout in your app
 switchToVerticalNavOnLtOverlayNavBreakpoint()
+
+// Akun peserta didik memakai portal sendiri, bukan menu pegawai
+const ability = useAbility()
+const kerangka = computed(() => {
+  if (ability.can('read', 'Nilai_Saya')) return DefaultLayoutSiswa
+  return configStore.appContentLayoutNav === AppContentLayoutNav.Vertical ? DefaultLayoutWithVerticalNav : DefaultLayoutWithHorizontalNav
+})
 
 const { layoutAttrs, injectSkinClasses } = useSkins()
 
@@ -33,8 +41,7 @@ watch([
 </script>
 
 <template>
-  <Component v-bind="layoutAttrs"
-    :is="configStore.appContentLayoutNav === AppContentLayoutNav.Vertical ? DefaultLayoutWithVerticalNav : DefaultLayoutWithHorizontalNav">
+  <Component v-bind="layoutAttrs" :is="kerangka">
     <AppLoadingIndicator ref="refLoadingIndicator" />
 
     <RouterView v-slot="{ Component }">

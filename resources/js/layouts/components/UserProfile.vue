@@ -1,8 +1,6 @@
 <script setup>
+import { useLogout } from '@/composables/useLogout'
 import { PerfectScrollbar } from 'vue3-perfect-scrollbar';
-
-const router = useRouter()
-const ability = useAbility()
 
 // TODO: Get type from backend
 const userData = useCookie('userData')
@@ -12,28 +10,7 @@ const listener = (event) => {
   profilePhotoPath.value = event
 }
 bus.on(listener)
-const logout = async () => {
-  await $api('/auth/logout', {
-    method: 'GET',
-    async onResponse() {
-      userData.value = null
-      useCookie("sekolah").value = null;
-      useCookie("semester").value = null;
-      useCookie("roles").value = null;
-      useCookie('accessToken').value = null
-      useCookie('languages').value = null
-      useCookie('userData').value = null
-      useCookie('userAbilityRules').value = null
-      useCookie('profilePhotoPath').value = null
-      localStorage.removeItem('adminAsal')
-      ability.update([])
-      setTimeout(() => window.location.replace('/login'), 100)
-    },
-    onResponseError({ response }) {
-      console.log(response._data.errors)
-    },
-  })
-}
+const logout = useLogout()
 
 // Sesi admin yang disimpan saat "Masuk sebagai" guru di /pengaturan/pengguna
 const adminAsal = ref(JSON.parse(localStorage.getItem('adminAsal') || 'null'))
