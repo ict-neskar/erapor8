@@ -384,6 +384,7 @@
     "namaRapi": true,
     "tahunAjaran": true,
     "useLogout": true,
-    "galatPortal": true
+    "galatPortal": true,
+    "useMasukSebagai": true
   }
 }

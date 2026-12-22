@@ -22,6 +22,7 @@ use App\Http\Controllers\TtdGuruController;
 use App\Http\Controllers\CetakTautanController;
 use App\Http\Controllers\PortalSiswaController;
 use App\Http\Controllers\TanggapanSiswaController;
+use App\Http\Controllers\MasukSiswaController;
 use App\Http\Middleware\BukanSiswa;
 
 Route::group(['prefix' => 'auth'], function () {
@@ -242,6 +243,13 @@ Route::group(['middleware' => 'auth:sanctum'], function () {
         Route::get('/banding/{id}/foto', [TanggapanSiswaController::class, 'foto']);
         Route::post('/banding/{id}', [TanggapanSiswaController::class, 'banding']);
         Route::post('/biodata/{id}', [TanggapanSiswaController::class, 'biodata']);
+    });
+    // Masuk sebagai siswa: Admin, Waka Kurikulum, Tata Usaha (semua kelas) & wali kelas (kelas yang pernah ia walikan)
+    Route::group(['prefix' => 'masuk-siswa'], function () {
+        Route::get('/', [MasukSiswaController::class, 'semester']);
+        Route::get('/rombel', [MasukSiswaController::class, 'rombel']);
+        Route::get('/siswa', [MasukSiswaController::class, 'siswa']);
+        Route::post('/', [MasukSiswaController::class, 'masuk']);
     });
     // Tautan cetak bertanda tangan untuk /cetak/rapor-* dan /cetak/sertifikat (hak diperiksa di sini)
     Route::post('/cetak/tautan', [CetakTautanController::class, 'buat']);

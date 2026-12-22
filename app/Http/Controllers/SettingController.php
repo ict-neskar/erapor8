@@ -620,7 +620,7 @@ class SettingController extends Controller
      * Admin masuk sebagai guru (dari /pengaturan/pengguna) tanpa tahu password guru.
      * Hanya admin periode aktif, hanya akun guru (guru_id terisi) di sekolah yang sama.
      * Mengembalikan payload sama persis dengan login biasa (token Sanctum baru milik guru);
-     * frontend menyimpan sesi admin di localStorage "adminAsal" agar bisa "Kembali ke Admin".
+     * frontend menyimpan sesi admin di localStorage "adminAsal" agar bisa "Kembali ke Akun Saya".
      */
     public function login_sebagai(){
         $semester = Semester::find(request()->semester_id);

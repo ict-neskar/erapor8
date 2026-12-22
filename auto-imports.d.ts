@@ -268,6 +268,7 @@ declare global {
   const useLogout: typeof import('./resources/js/composables/useLogout.js')['useLogout']
   const useMagicKeys: typeof import('@vueuse/core')['useMagicKeys']
   const useManualRefHistory: typeof import('@vueuse/core')['useManualRefHistory']
+  const useMasukSebagai: typeof import('./resources/js/composables/useMasukSebagai.js')['useMasukSebagai']
   const useMath: typeof import('@vueuse/math')['useMath']
   const useMax: typeof import('@vueuse/math')['useMax']
   const useMediaControls: typeof import('@vueuse/core')['useMediaControls']
@@ -651,6 +652,7 @@ declare module 'vue' {
     readonly useLogout: UnwrapRef<typeof import('./resources/js/composables/useLogout.js')['useLogout']>
     readonly useMagicKeys: UnwrapRef<typeof import('@vueuse/core')['useMagicKeys']>
     readonly useManualRefHistory: UnwrapRef<typeof import('@vueuse/core')['useManualRefHistory']>
+    readonly useMasukSebagai: UnwrapRef<typeof import('./resources/js/composables/useMasukSebagai.js')['useMasukSebagai']>
     readonly useMath: UnwrapRef<typeof import('@vueuse/math')['useMath']>
     readonly useMax: UnwrapRef<typeof import('@vueuse/math')['useMax']>
     readonly useMediaControls: UnwrapRef<typeof import('@vueuse/core')['useMediaControls']>
