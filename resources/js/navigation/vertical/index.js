@@ -1,5 +1,6 @@
 import bottom from './bottom'
 import dashboard from './dashboard'
+import masukSiswa from './masuk-siswa'
 import penilaian from './penilaian'
 import pkl from './pkl'
 import projek from './projek'
@@ -24,6 +25,7 @@ export default [
   ...ukk,
   ...projek,
   ...tanggapanSiswa,
+  ...masukSiswa,
   ...walas,
   ...pkl,
   ...wakakur,

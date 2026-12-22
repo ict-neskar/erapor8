@@ -1,4 +1,6 @@
 <script setup>
+import { useMasukSebagai } from '@/composables/useMasukSebagai'
+
 definePage({
   meta: {
     action: 'read',
@@ -336,7 +338,8 @@ const confirmDialog = () => {
 const confirmClose = async () => {
   await detilUser(dialogBody.value.userId)
 }
-// Masuk sebagai guru: sesi admin disimpan di localStorage "adminAsal" → tombol "Kembali ke Admin" di menu profil
+// Masuk sebagai guru; kembali lewat tombol "Kembali ke Akun Saya" di menu profil
+const { masuk } = useMasukSebagai()
 const loadingMasuk = ref([])
 const dialogMasuk = ref(false)
 const targetMasuk = ref(null)
@@ -362,27 +365,7 @@ const masukSebagai = async () => {
         isAlertDialogVisible.value = true
         return
       }
-      // localStorage, bukan cookie: gabungan sesi admin bisa melewati batas 4 KB per cookie
-      if (!localStorage.getItem('adminAsal')) {
-        localStorage.setItem('adminAsal', JSON.stringify({
-          accessToken: useCookie('accessToken').value,
-          userData: useCookie('userData').value,
-          userAbilityRules: useCookie('userAbilityRules').value,
-          sekolah: useCookie('sekolah').value,
-          semester: useCookie('semester').value,
-          roles: useCookie('roles').value,
-          profilePhotoPath: useCookie('profilePhotoPath').value,
-        }))
-      }
-      useCookie('userAbilityRules').value = res.userAbility
-      useCookie('userData').value = res.userData
-      useCookie('accessToken').value = res.accessToken
-      useCookie('sekolah').value = res.sekolah
-      useCookie('semester').value = res.semester
-      useCookie('roles').value = res.roles
-      useCookie('profilePhotoPath').value = res.userData.profile_photo_path
-      // muat ulang penuh: $user/$semester/$roles dibaca dari cookie saat aplikasi dimuat
-      setTimeout(() => window.location.replace('/'), 100)
+      masuk(res, '/pengaturan/pengguna')
     },
   })
 }
@@ -600,7 +583,7 @@ const masukSebagai = async () => {
           </VBtn>
           <h6 class="text-lg font-weight-medium">Masuk sebagai {{ targetMasuk?.name }}?</h6>
           <p class="mt-2">Anda akan melihat e-Rapor sebagai guru ini. Untuk kembali, buka menu profil (pojok kanan atas)
-            lalu klik <strong>Kembali ke Admin</strong>.</p>
+            lalu klik <strong>Kembali ke Akun Saya</strong>.</p>
         </VCardText>
         <VCardText class="d-flex align-center justify-center gap-2">
           <VBtn variant="elevated" color="primary" @click="masukSebagai">Masuk</VBtn>
